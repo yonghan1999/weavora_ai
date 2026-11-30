@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "workflow_version": 2,
+  "workflow_id": "WF-zhijie-peer-voice",
+  "project_id": "zhijie-peer-voice",
+  "name": "织界增量：仅控制面部署与成员语音路由",
+  "stage": "B1_PROTOTYPE",
+  "status": "in_progress",
+  "created_at": "2026-11-30T03:05:38Z",
+  "updated_at": "2026-11-30T03:13:51Z",
+  "retry_counts": {},
+  "max_retries": 3,
+  "approvals": [
+    {
+      "schema_version": 1,
+      "approval_id": "APR-B-9ceaf53f1ada",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "stage": "B_REQUIREMENTS",
+      "stage_name": "需求分析与评审",
+      "requested_at": "2026-11-30T03:12:31Z",
+      "requested_by": "requirements-analyst",
+      "baseline_digest": "baf1ff9820cc826632ade7dce7c34d36ffad25358d55bf4be63384faa247546e",
+      "decision": "approved",
+      "documents": [
+        "docs/02-requirements.md"
+      ],
+      "summary": "请审批需求分析与评审基线；批准仅适用于当前文件摘要。",
+      "important_decisions": "以所列需求、设计、发布或验收文档中的决策为准。",
+      "risks_and_impacts": "风险、已知问题和未验证事项见所列文档；基线变化后须重新审批。",
+      "acceptance_and_checks": {
+        "stage": "B_REQUIREMENTS",
+        "ok": true,
+        "errors": [],
+        "warnings": [],
+        "checks": [
+          "文档结构：docs/02-requirements.md",
+          "需求唯一标识与验收标准",
+          "人工审批状态与基线一致性"
+        ],
+        "evidence": []
+      },
+      "allowed_decisions": [
+        "approved",
+        "rejected",
+        "changes_requested"
+      ],
+      "human_command": "python zhijie.py approve zhijie-peer-voice --approval-id APR-B-9ceaf53f1ada --decision approved --actor <姓名> --human-confirm I_CONFIRM_HUMAN_DECISION",
+      "decision_reason": "批准当前基线",
+      "decided_at": "2026-11-30T03:13:51Z",
+      "decided_by": "你的姓名",
+      "decision_source": "explicit_human_cli",
+      "verified_baseline_digest": "baf1ff9820cc826632ade7dce7c34d36ffad25358d55bf4be63384faa247546e"
+    }
+  ],
+  "history": [
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "A_INTAKE",
+      "from": "pending",
+      "to": "in_progress",
+      "at": "2026-11-30T03:05:39Z",
+      "actor": "system",
+      "role": "product_owner",
+      "reason": "开始需求接收",
+      "evidence": [],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "A_INTAKE",
+      "from": "in_progress",
+      "to": "approved",
+      "at": "2026-11-30T03:05:39Z",
+      "actor": "system",
+      "role": "product_owner",
+      "reason": "需求记录已生成",
+      "evidence": [
+        "docs/01-intake.md"
+      ],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "B_REQUIREMENTS",
+      "from": "approved",
+      "to": "in_progress",
+      "at": "2026-11-30T03:05:40Z",
+      "actor": "system",
+      "role": "requirements_analyst",
+      "reason": "进入需求分析",
+      "evidence": [],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "B_REQUIREMENTS",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "at": "2026-11-30T03:06:40Z",
+      "actor": "requirements-analyst",
+      "role": "requirement_analyst",
+      "reason": "提交人工审批",
+      "evidence": [
+        "docs/02-requirements.md"
+      ],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "B_REQUIREMENTS",
+      "from": "awaiting_approval",
+      "to": "in_progress",
+      "at": "2026-11-30T03:11:58Z",
+      "actor": "requirements-analyst",
+      "role": "requirement_analyst",
+      "reason": "用户纠正架构定位：客户端之间承载全部房间语音，允许成员选举及分组转发，不保留中心化语音实现或回退；活动产品依赖和交付内容需清理，历史证据只读。",
+      "evidence": [],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "B_REQUIREMENTS",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "at": "2026-11-30T03:12:32Z",
+      "actor": "requirements-analyst",
+      "role": "requirement_analyst",
+      "reason": "提交人工审批",
+      "evidence": [
+        "docs/02-requirements.md"
+      ],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "B_REQUIREMENTS",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "at": "2026-11-30T03:13:51Z",
+      "actor": "你的姓名",
+      "role": "human_approver",
+      "reason": "人工明确批准",
+      "evidence": [
+        "approvals/APR-B-9ceaf53f1ada.decision.json"
+      ],
+      "human_authorization": true
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "B1_PROTOTYPE",
+      "from": "approved",
+      "to": "in_progress",
+      "at": "2026-11-30T03:13:51Z",
+      "actor": "你的姓名",
+      "role": "human_approver",
+      "reason": "进入产品原型设计与评审",
+      "evidence": [],
+      "human_authorization": false
+    }
+  ],
+  "resume_status": null,
+  "active_task_id": null
+}

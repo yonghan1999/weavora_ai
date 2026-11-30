@@ -1,0 +1,4 @@
+# 审批摘要按原始字节校验，保留文档和原型的换行。
+docs/02-requirements.md -text
+docs/02a-prototype.md -text
+workspace/design/prototype/index.html -text
