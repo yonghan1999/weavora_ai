@@ -6,3 +6,4 @@ workspace/design/prototype/index.html -text
 docs/02b-ui.md -text
 workspace/design/ui/index.html -text
 workspace/design/ui/original-assets/* -text
+docs/03-architecture.md -text

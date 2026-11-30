@@ -4,10 +4,10 @@
   "workflow_id": "WF-zhijie-peer-voice",
   "project_id": "zhijie-peer-voice",
   "name": "织界增量：仅控制面部署与成员语音路由",
-  "stage": "C_DESIGN",
+  "stage": "D_PLANNING",
   "status": "in_progress",
   "created_at": "2026-11-30T03:05:38Z",
-  "updated_at": "2026-11-30T05:15:57Z",
+  "updated_at": "2026-11-30T05:24:33Z",
   "retry_counts": {},
   "max_retries": 3,
   "approvals": [
@@ -184,6 +184,52 @@
       "decided_by": "han",
       "decision_source": "explicit_human_cli",
       "verified_baseline_digest": "fb8ae452d3de705677d2fa879d7f2c796678f14da1f791b83d1e78c6c596886e"
+    },
+    {
+      "schema_version": 1,
+      "approval_id": "APR-C-9a3a400a98a6",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "stage": "C_DESIGN",
+      "stage_name": "架构与详细设计",
+      "requested_at": "2026-11-30T05:19:00Z",
+      "requested_by": "system-architect",
+      "baseline_digest": "b7bfb235e4f879dd2b4d91172536494e8a16af932f5bca14d71d86bc09b4aa73",
+      "decision": "approved",
+      "documents": [
+        "docs/02-requirements.md",
+        "docs/02a-prototype.md",
+        "docs/02b-ui.md",
+        "docs/03-architecture.md",
+        "workspace/design/prototype/index.html",
+        "workspace/design/ui/index.html"
+      ],
+      "summary": "请审批架构与详细设计基线；批准仅适用于当前文件摘要。",
+      "important_decisions": "以所列需求、设计、发布或验收文档中的决策为准。",
+      "risks_and_impacts": "风险、已知问题和未验证事项见所列文档；基线变化后须重新审批。",
+      "acceptance_and_checks": {
+        "stage": "C_DESIGN",
+        "ok": true,
+        "errors": [],
+        "warnings": [],
+        "checks": [
+          "文档结构：docs/03-architecture.md",
+          "需求—架构追踪",
+          "人工审批状态与基线一致性"
+        ],
+        "evidence": []
+      },
+      "allowed_decisions": [
+        "approved",
+        "rejected",
+        "changes_requested"
+      ],
+      "human_command": "python zhijie.py approve zhijie-peer-voice --approval-id APR-C-9a3a400a98a6 --decision approved --actor <姓名> --human-confirm I_CONFIRM_HUMAN_DECISION",
+      "decision_reason": "批准当前基线",
+      "decided_at": "2026-11-30T05:24:33Z",
+      "decided_by": "han",
+      "decision_source": "explicit_human_cli",
+      "verified_baseline_digest": "b7bfb235e4f879dd2b4d91172536494e8a16af932f5bca14d71d86bc09b4aa73"
     }
   ],
   "history": [
@@ -570,6 +616,60 @@
       "actor": "han",
       "role": "human_approver",
       "reason": "进入架构与详细设计",
+      "evidence": [],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "C_DESIGN",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "at": "2026-11-30T05:19:00Z",
+      "actor": "system-architect",
+      "role": "system_architect",
+      "reason": "提交人工审批",
+      "evidence": [
+        "docs/02-requirements.md",
+        "docs/02a-prototype.md",
+        "docs/02b-ui.md",
+        "docs/03-architecture.md",
+        "workspace/design/prototype/index.html",
+        "workspace/design/ui/index.html"
+      ],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "C_DESIGN",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "at": "2026-11-30T05:24:33Z",
+      "actor": "han",
+      "role": "human_approver",
+      "reason": "人工明确批准",
+      "evidence": [
+        "approvals/APR-C-9a3a400a98a6.decision.json"
+      ],
+      "human_authorization": true
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "D_PLANNING",
+      "from": "approved",
+      "to": "in_progress",
+      "at": "2026-11-30T05:24:33Z",
+      "actor": "han",
+      "role": "human_approver",
+      "reason": "进入开发规划",
       "evidence": [],
       "human_authorization": false
     }
