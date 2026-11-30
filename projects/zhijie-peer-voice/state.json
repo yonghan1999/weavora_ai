@@ -7,7 +7,7 @@
   "stage": "B1_PROTOTYPE",
   "status": "in_progress",
   "created_at": "2026-11-30T03:05:38Z",
-  "updated_at": "2026-11-30T03:13:51Z",
+  "updated_at": "2026-11-30T03:35:39Z",
   "retry_counts": {},
   "max_retries": 3,
   "approvals": [
@@ -51,6 +51,47 @@
       "decided_by": "你的姓名",
       "decision_source": "explicit_human_cli",
       "verified_baseline_digest": "baf1ff9820cc826632ade7dce7c34d36ffad25358d55bf4be63384faa247546e"
+    },
+    {
+      "schema_version": 1,
+      "approval_id": "APR-B-1db7585ffdb2",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "stage": "B_REQUIREMENTS",
+      "stage_name": "需求分析与评审",
+      "requested_at": "2026-11-30T03:34:30Z",
+      "requested_by": "requirements-analyst",
+      "baseline_digest": "42a34eb5a931c9dda46e41df9af760f591e1f0fd781eebc6e9a63da607e5cf60",
+      "decision": "approved",
+      "documents": [
+        "docs/02-requirements.md"
+      ],
+      "summary": "请审批需求分析与评审基线；批准仅适用于当前文件摘要。",
+      "important_decisions": "以所列需求、设计、发布或验收文档中的决策为准。",
+      "risks_and_impacts": "风险、已知问题和未验证事项见所列文档；基线变化后须重新审批。",
+      "acceptance_and_checks": {
+        "stage": "B_REQUIREMENTS",
+        "ok": true,
+        "errors": [],
+        "warnings": [],
+        "checks": [
+          "文档结构：docs/02-requirements.md",
+          "需求唯一标识与验收标准",
+          "人工审批状态与基线一致性"
+        ],
+        "evidence": []
+      },
+      "allowed_decisions": [
+        "approved",
+        "rejected",
+        "changes_requested"
+      ],
+      "human_command": "python zhijie.py approve zhijie-peer-voice --approval-id APR-B-1db7585ffdb2 --decision approved --actor <姓名> --human-confirm I_CONFIRM_HUMAN_DECISION",
+      "decision_reason": "批准当前基线",
+      "decided_at": "2026-11-30T03:35:39Z",
+      "decided_by": "han",
+      "decision_source": "explicit_human_cli",
+      "verified_baseline_digest": "42a34eb5a931c9dda46e41df9af760f591e1f0fd781eebc6e9a63da607e5cf60"
     }
   ],
   "history": [
@@ -181,8 +222,130 @@
       "reason": "进入产品原型设计与评审",
       "evidence": [],
       "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "B1_PROTOTYPE",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "at": "2026-11-30T03:22:04Z",
+      "actor": "product-designer",
+      "role": "product_designer",
+      "reason": "提交人工审批",
+      "evidence": [
+        "docs/02-requirements.md",
+        "docs/02a-prototype.md",
+        "workspace/design/prototype/index.html"
+      ],
+      "human_authorization": false
+    },
+    {
+      "event": "requirements_reopened",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "from_stage": "B1_PROTOTYPE",
+      "from_status": "awaiting_approval",
+      "stage": "B_REQUIREMENTS",
+      "to_status": "in_progress",
+      "at": "2026-11-30T03:24:44Z",
+      "actor": "workflow-operator",
+      "role": "workflow_operator",
+      "reason": "用户明确将已批准 REQ-003 的入房后自愿授权改为全员自动参与、在房期间不可单独取消，移除贡献入口；原 B1 待审方案与此冲突，返回 B 评审。",
+      "invalidated_approval_ids": [
+        "APR-B-9ceaf53f1ada",
+        "APR-B1-47bf9026a16b"
+      ],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "B_REQUIREMENTS",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "at": "2026-11-30T03:25:24Z",
+      "actor": "requirements-analyst",
+      "role": "requirement_analyst",
+      "reason": "提交人工审批",
+      "evidence": [
+        "docs/02-requirements.md"
+      ],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "B_REQUIREMENTS",
+      "from": "awaiting_approval",
+      "to": "in_progress",
+      "at": "2026-11-30T03:33:27Z",
+      "actor": "requirements-analyst",
+      "role": "requirement_analyst",
+      "reason": "房间体验调整为入房默认开麦，无需第二次加入语音；个人静音与房间自动转发独立。",
+      "evidence": [],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "B_REQUIREMENTS",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "at": "2026-11-30T03:34:30Z",
+      "actor": "requirements-analyst",
+      "role": "requirement_analyst",
+      "reason": "提交人工审批",
+      "evidence": [
+        "docs/02-requirements.md"
+      ],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "B_REQUIREMENTS",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "at": "2026-11-30T03:35:39Z",
+      "actor": "han",
+      "role": "human_approver",
+      "reason": "人工明确批准",
+      "evidence": [
+        "approvals/APR-B-1db7585ffdb2.decision.json"
+      ],
+      "human_authorization": true
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "B1_PROTOTYPE",
+      "from": "approved",
+      "to": "in_progress",
+      "at": "2026-11-30T03:35:39Z",
+      "actor": "han",
+      "role": "human_approver",
+      "reason": "进入产品原型设计与评审",
+      "evidence": [],
+      "human_authorization": false
     }
   ],
   "resume_status": null,
-  "active_task_id": null
+  "active_task_id": null,
+  "invalidated_approval_ids": [
+    "APR-B-9ceaf53f1ada",
+    "APR-B1-47bf9026a16b"
+  ]
 }
