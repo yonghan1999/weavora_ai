@@ -2,3 +2,7 @@
 docs/02-requirements.md -text
 docs/02a-prototype.md -text
 workspace/design/prototype/index.html -text
+
+docs/02b-ui.md -text
+workspace/design/ui/index.html -text
+workspace/design/ui/original-assets/* -text
