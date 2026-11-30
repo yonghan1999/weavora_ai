@@ -7,3 +7,5 @@ docs/02b-ui.md -text
 workspace/design/ui/index.html -text
 workspace/design/ui/original-assets/* -text
 docs/03-architecture.md -text
+workspace/probes/direct/* -text whitespace=trailing-space,space-before-tab,cr-at-eol
+tests/evidence/*.json -text

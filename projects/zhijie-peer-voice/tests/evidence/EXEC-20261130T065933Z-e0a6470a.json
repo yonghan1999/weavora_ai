@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "evidence_id": "EXEC-20261130T065933Z-e0a6470a",
+  "project_id": "zhijie-peer-voice",
+  "started_at": "2026-11-30T06:59:30Z",
+  "finished_at": "2026-11-30T06:59:33Z",
+  "actor": "developer",
+  "role": "developer",
+  "command": "python -B probes/direct/run.py",
+  "cwd": "workspace",
+  "shell_mode": "bash -o pipefail -c",
+  "exit_code": 0,
+  "timed_out": false,
+  "stdout": "{\"scope\": \"single-host synthetic audio, two peer connections\", \"ends\": [{\"sentHz\": 440, \"expectedHz\": 880, \"decodedHz\": 883, \"packets\": 5, \"codec\": \"audio/opus\", \"path\": \"host-host\"}, {\"sentHz\": 880, \"expectedHz\": 440, \"decodedHz\": 441, \"packets\": 5, \"codec\": \"audio/opus\", \"path\": \"host-host\"}]}\r\n",
+  "stdout_truncated": false,
+  "stderr": "",
+  "stderr_truncated": false,
+  "capture_limit_bytes": 1000000,
+  "tree_digest_before": "3d9d7c7bcc678332fab5d3afb9d3bd03234ac93ef90b227bbc9b54957b0af0df",
+  "tree_digest_after": "3d9d7c7bcc678332fab5d3afb9d3bd03234ac93ef90b227bbc9b54957b0af0df",
+  "task_id": "TASK-001"
+}

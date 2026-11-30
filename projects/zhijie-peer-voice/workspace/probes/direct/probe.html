@@ -1,0 +1,71 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>仅本机双向音频验证</title><body><script type="module">
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function until(read, label, ms = 12000) {
+  const end = performance.now() + ms;
+  do { const result = await read(); if (result) return result; await pause(100); } while (performance.now() < end);
+  throw Error(`timeout: ${label}`);
+}
+async function run() {
+  const audio = new AudioContext(), nodes = [], peers = [];
+  try {
+    await audio.resume();
+    const tones = [440, 880];
+    const ends = tones.map(hz => {
+      const pc = new RTCPeerConnection({iceServers: []}); peers.push(pc);
+      const tone = audio.createOscillator(), gain = audio.createGain(), dest = audio.createMediaStreamDestination();
+      tone.frequency.value = hz; gain.gain.value = 0.15;
+      tone.connect(gain).connect(dest); tone.start(); nodes.push(tone);
+      const sender = pc.addTrack(dest.stream.getAudioTracks()[0], dest.stream);
+      const trx = pc.getTransceivers().find(item => item.sender === sender);
+      const opus = RTCRtpSender.getCapabilities('audio').codecs.filter(c => c.mimeType.toLowerCase() === 'audio/opus');
+      if (!opus.length) throw Error('Opus unavailable'); trx.setCodecPreferences(opus);
+      const fft = audio.createAnalyser(); fft.fftSize = 4096; fft.smoothingTimeConstant = 0;
+      // Chromium 的远端接收轨需要播放时钟。测试进程已静音，但不禁用解码或播放时钟。
+      let source; pc.ontrack = e => {
+        const stream = new MediaStream([e.track]), playout = document.createElement('audio');
+        playout.autoplay = true; playout.srcObject = stream; document.body.append(playout);
+        source = audio.createMediaStreamSource(stream); source.connect(fft);
+        const sink = audio.createGain(); sink.gain.value = 0; fft.connect(sink).connect(audio.destination);
+      };
+      return {pc, fft, dest, get source(){return source;}};
+    });
+    const [a,b] = peers;
+    async function signal(from, to, description) {
+      await from.setLocalDescription(description);
+      await until(()=>from.iceGatheringState === 'complete','ICE gathering');
+      await to.setRemoteDescription(from.localDescription);
+    }
+    await signal(a,b,await a.createOffer()); await signal(b,a,await b.createAnswer());
+    return await Promise.all(ends.map(async ({pc,fft},i) => {
+      const expected = tones[1-i], bins = new Float32Array(fft.frequencyBinCount);
+      const start = performance.now();
+      let samples = 0, firstToneMs = null, last;
+      // 音频解码和统计报告并不同步；每轮沿当前入站流查找实际选中的链路。
+      return until(async () => {
+        const stats = await pc.getStats();
+        const inbound = [...stats.values()].find(s => s.type === 'inbound-rtp' && s.kind === 'audio');
+        const pair = stats.get(stats.get(inbound?.transportId)?.selectedCandidatePairId);
+        const local = stats.get(pair?.localCandidateId)?.candidateType;
+        const remote = stats.get(pair?.remoteCandidateId)?.candidateType;
+        const codec = stats.get(inbound?.codecId)?.mimeType;
+        fft.getFloatFrequencyData(bins);
+        const db = Math.max(...bins), hz = bins.indexOf(db) * audio.sampleRate / fft.fftSize;
+        const toneOK = db > -65 && Math.abs(hz - expected) < 25;
+        const elapsedMs = Math.round(performance.now() - start);
+        samples++;
+        if (toneOK && firstToneMs === null) firstToneMs = elapsedMs;
+        last = {expected, decodedHz:Math.round(hz), toneOK, packets:inbound?.packetsReceived,
+          pairState:pair?.state, local, remote, codec, connection:pc.connectionState, samples, firstToneMs, elapsedMs};
+        if (!toneOK || !(inbound?.packetsReceived > 0) || pair?.state !== 'succeeded' ||
+            local !== 'host' || remote !== 'host' || codec?.toLowerCase() !== 'audio/opus') return;
+        return {sentHz:tones[i], expectedHz:expected, decodedHz:Math.round(hz),
+          packets:inbound.packetsReceived, codec, path:'host-host', samples, firstToneMs, elapsedMs};
+      }, 'decoded tone and selected path').catch(err => {
+        throw Error(`${err}; last sample: ${JSON.stringify(last)}`);
+      });
+    }));
+  } finally { for(const pc of peers) pc.close(); for(const n of nodes) n.stop(); await audio.close(); }
+}
+let report; try { report={ends:await run()}; } catch(e){ report={error:String(e)}; }
+await fetch(location.pathname,{method:'POST',body:JSON.stringify(report)});
+</script></html>
