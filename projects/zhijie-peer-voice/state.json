@@ -5,10 +5,12 @@
   "project_id": "zhijie-peer-voice",
   "name": "织界增量：仅控制面部署与成员语音路由",
   "stage": "E_IMPLEMENTATION",
-  "status": "in_progress",
+  "status": "paused",
   "created_at": "2026-11-30T03:05:38Z",
-  "updated_at": "2026-11-30T06:53:23Z",
-  "retry_counts": {},
+  "updated_at": "2026-11-30T08:14:33Z",
+  "retry_counts": {
+    "E_IMPLEMENTATION": 2
+  },
   "max_retries": 3,
   "approvals": [
     {
@@ -702,9 +704,118 @@
       "reason": "进入编码实现",
       "evidence": [],
       "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": "TASK-001",
+      "stage": "E_IMPLEMENTATION",
+      "from": "in_progress",
+      "to": "awaiting_retry",
+      "at": "2026-11-30T06:56:05Z",
+      "actor": "developer",
+      "role": "developer",
+      "reason": "任务 TASK-001 命令失败",
+      "evidence": [
+        "tests/evidence/EXEC-20261130T065605Z-d8b9e77e.json"
+      ],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": "TASK-001",
+      "stage": "E_IMPLEMENTATION",
+      "from": "awaiting_retry",
+      "to": "in_progress",
+      "at": "2026-11-30T06:57:29Z",
+      "actor": "developer",
+      "role": "developer",
+      "reason": "第 1 次重试：初次探针未从远端轨获得解码音调；补上远端轨的播放时钟与分析节点输出，并在超时时保留连接、收包和能量诊断，判定标准不变。",
+      "evidence": [],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": "TASK-001",
+      "stage": "E_IMPLEMENTATION",
+      "from": "in_progress",
+      "to": "awaiting_retry",
+      "at": "2026-11-30T06:57:44Z",
+      "actor": "developer",
+      "role": "developer",
+      "reason": "任务 TASK-001 命令失败",
+      "evidence": [
+        "tests/evidence/EXEC-20261130T065744Z-22f1d3f4.json"
+      ],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": "TASK-001",
+      "stage": "E_IMPLEMENTATION",
+      "from": "awaiting_retry",
+      "to": "in_progress",
+      "at": "2026-11-30T06:59:30Z",
+      "actor": "developer",
+      "role": "developer",
+      "reason": "第 2 次重试：修复回收已退出子进程时 taskkill 的竞争：以主进程 wait 和临时目录清理为准；用 addTrack 令答复端复用协商的音频收发器，保持双向解码、Opus 和 host 路径断言。",
+      "evidence": [],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "E_IMPLEMENTATION",
+      "from": "in_progress",
+      "to": "paused",
+      "at": "2026-11-30T07:01:57Z",
+      "actor": "developer",
+      "role": "developer",
+      "reason": "TASK-001 三次登记执行已用尽；末次成功后独立重复运行出现远端音调已解码但未同时取得有效 ICE/Opus 入站统计。暂不提交探针，不以单次证据宣布稳定；需人工决定如何为统计就绪修复登记新的受控复验。",
+      "evidence": [],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "E_IMPLEMENTATION",
+      "from": "paused",
+      "to": "in_progress",
+      "at": "2026-11-30T07:49:18Z",
+      "actor": "developer",
+      "role": "developer",
+      "reason": "从持久化状态恢复",
+      "evidence": [],
+      "human_authorization": false
+    },
+    {
+      "event": "state_transition",
+      "workflow_id": "WF-zhijie-peer-voice",
+      "project_id": "zhijie-peer-voice",
+      "task_id": null,
+      "stage": "E_IMPLEMENTATION",
+      "from": "in_progress",
+      "to": "paused",
+      "at": "2026-11-30T08:14:33Z",
+      "actor": "developer",
+      "role": "developer",
+      "reason": "TASK-002 原生本机双跳密文探针已补充验证；等待授权的三台非生产设备及音频硬件完成实测，不以同机结果替代验收。",
+      "evidence": [],
+      "human_authorization": false
     }
   ],
-  "resume_status": null,
+  "resume_status": "in_progress",
   "active_task_id": null,
   "invalidated_approval_ids": [
     "APR-B-9ceaf53f1ada",

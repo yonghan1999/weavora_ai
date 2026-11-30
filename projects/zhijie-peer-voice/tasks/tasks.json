@@ -14,10 +14,16 @@
       ],
       "depends_on": [],
       "test": "python -B probes/direct/run.py",
-      "status": "pending",
-      "attempts": 0,
+      "status": "completed",
+      "attempts": 3,
       "max_attempts": 3,
-      "evidence": []
+      "evidence": [
+        "tests/evidence/EXEC-20261130T065605Z-d8b9e77e.json",
+        "tests/evidence/EXEC-20261130T065744Z-22f1d3f4.json",
+        "tests/evidence/EXEC-20261130T065933Z-e0a6470a.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261130T065933Z-e0a6470a.json",
+      "last_evidence_sha256": "0ae3877dbe3ecf4cf879327bec3d59dfc7a6c1f11e7d315c0558ea820f1e1575"
     },
     {
       "id": "TASK-002",
@@ -75,10 +81,14 @@
       ],
       "depends_on": [],
       "test": "python -B checks/routing.py",
-      "status": "pending",
-      "attempts": 0,
+      "status": "completed",
+      "attempts": 1,
       "max_attempts": 3,
-      "evidence": []
+      "evidence": [
+        "tests/evidence/EXEC-20261130T075242Z-6f447a1c.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261130T075242Z-6f447a1c.json",
+      "last_evidence_sha256": "451d64a58f5a91be287f7e1b3581422fbb1d12b17550446f47e14e468c37cb3c"
     },
     {
       "id": "TASK-005",
