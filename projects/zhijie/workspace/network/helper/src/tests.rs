@@ -385,7 +385,8 @@ fn received_start_with_missing_reply_is_not_classified_as_unsent() {
         assert!(message.start.is_some());
     });
     let stream = interprocess::local_socket::Stream::connect(
-        path.to_fs_name::<interprocess::local_socket::GenericFilePath>()
+        path.as_path()
+            .to_fs_name::<interprocess::local_socket::GenericFilePath>()
             .unwrap(),
     )
     .unwrap();

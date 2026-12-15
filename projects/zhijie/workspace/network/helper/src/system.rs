@@ -26,6 +26,8 @@ mod driver_windows;
 #[cfg(windows)]
 #[path = "network_windows.rs"]
 mod network_windows;
+#[path = "packaged_relay.rs"]
+mod packaged_relay;
 
 #[cfg(test)]
 #[path = "full_room_tests.rs"]
@@ -52,6 +54,8 @@ impl SystemNetworkBackend {
 
     pub fn with_control_plane_url(url: String) -> Result<Self, String> {
         crate::authority::validate_base_url(&url)?;
+        // --check-startup 也必须发现残缺的候选配置，不能等到直连失败才报错。
+        packaged_relay::endpoint()?;
         Ok(Self {
             session: Mutex::new(None),
             control_plane_url: Some(url),
@@ -726,6 +730,14 @@ async fn run_data_plane(
 }
 
 fn relay_configuration() -> Result<RelayConfig, String> {
+    // 提权后的 Helper 不能用用户环境覆盖候选包的中继，或额外信任用户提供的 CA。
+    if let Some((address, server_name)) = packaged_relay::endpoint()? {
+        return Ok(RelayConfig {
+            address,
+            server_name: server_name.to_owned(),
+            extra_ca: None,
+        });
+    }
     let address = std::env::var("ZHIJIE_RELAY_ADDRESS")
         .map_err(|_| "RELAY_PATH_UNAVAILABLE")?
         .parse()
