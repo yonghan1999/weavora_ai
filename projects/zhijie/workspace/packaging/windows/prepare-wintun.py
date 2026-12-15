@@ -78,17 +78,19 @@ def verify_signature(path):
     # 通过环境变量传路径，不拼接 PowerShell 代码；只查签名，不加载 DLL。
     env = os.environ.copy()
     env["ZHIJIE_WINTUN_SIGNATURE_PATH"] = str(path.resolve())
+    shell = "pwsh.exe" if env.get("GITHUB_ACTIONS") == "true" else "powershell.exe"
     result = subprocess.run([
-        "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+        shell, "-NoProfile", "-NonInteractive", "-Command",
         "$ErrorActionPreference='Stop'; "
         "$s=Get-AuthenticodeSignature -LiteralPath $env:ZHIJIE_WINTUN_SIGNATURE_PATH; "
-        "if ($s.Status -ne 'Valid' -or "
-        "$s.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false) "
-        "-cne 'WireGuard LLC') { throw 'Wintun signature invalid' }; "
+        "if ($s.Status -ne 'Valid') { throw ('Wintun: ' + $s.Status + ' ' + $s.StatusMessage) }; "
+        "if ($s.SignerCertificate.GetNameInfo('SimpleName', $false) -cne 'WireGuard LLC') "
+        "{ throw 'Unexpected Wintun publisher' }; "
         "Write-Output 'Valid: WireGuard LLC'",
-    ], env=env, capture_output=True, text=True, timeout=60)
-    if result.returncode != 0:
-        raise ValueError("Wintun Authenticode 签名校验失败")
+    ], env=env, capture_output=True, text=True, errors="replace", timeout=60)
+    if result.returncode != 0 or result.stdout.strip() != "Valid: WireGuard LLC":
+        detail = result.stderr.strip()[:600] or f"unexpected output (exit {result.returncode})"
+        raise ValueError(f"Wintun Authenticode 签名校验失败 ({shell}): {detail}")
 
 
 def stage(archive, output):

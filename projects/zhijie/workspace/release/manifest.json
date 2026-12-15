@@ -67,8 +67,8 @@
     {
       "path": "packaging/windows/prepare-wintun.py",
       "artifactClass": "configuration",
-      "bytes": 6335,
-      "sha256": "72108a28e4b93eca27afb2e63688f4b52a766c009c1e1dfcf6c0edd7cdcd1c7b"
+      "bytes": 6600,
+      "sha256": "ddcab6f5fa80a43969314946bc94b5282ba704dc57f21c591d8d86aff66788b2"
     },
     {
       "path": "scripts/local-preview/start-helper.ps1",
