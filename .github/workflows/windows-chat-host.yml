@@ -1,0 +1,66 @@
+name: Windows chat host
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[chat-host]')
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || 'refs/heads/develop' }}
+          persist-credentials: false
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Package only the selected source files
+        id: package
+        run: |
+          $sha = git rev-parse HEAD
+          if ($LASTEXITCODE) { throw 'Cannot identify source' }
+          "commit=$sha" >> $env:GITHUB_OUTPUT
+          $zip = "$env:RUNNER_TEMP/Weavora-chat-host-$sha.zip"
+          python -B projects/zhijie/workspace/packaging/windows/chat-trial/pack-host.py $zip
+          if ($LASTEXITCODE) { throw 'Organizer packaging failed' }
+          "file=$zip" >> $env:GITHUB_OUTPUT
+          "Organizer SHA-256: $((Get-FileHash $zip).Hash)" >> $env:GITHUB_STEP_SUMMARY
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip, "$env:RUNNER_TEMP/wv")
+      - name: Test two groups locally without a public tunnel
+        run: |
+          Set-Location "$env:RUNNER_TEMP/wv"
+          foreach ($file in Get-ChildItem *.ps1) {
+            $errors = $null
+            $null = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$errors)
+            if ($errors) { throw $errors }
+          }
+          python -m pip install --no-cache-dir --disable-pip-version-check --only-binary=:all: 'aiohttp==3.14.5'
+          if ($LASTEXITCODE) { throw 'Test dependency setup failed' }
+          ./Start-Chat.ps1 -SelfTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Weavora-chat-host-${{ steps.package.outputs.commit }}
+          path: ${{ steps.package.outputs.file }}
+          if-no-files-found: error
+          retention-days: 7

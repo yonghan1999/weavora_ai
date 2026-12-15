@@ -1,0 +1,29 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+set "ZHIJIE_CONTROL_PLANE_URL=__TRIAL_ORIGIN__"
+cd /d "%SystemRoot%\System32" || exit /b 1
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command ^
+  "$ErrorActionPreference = 'Stop'; try {" ^
+  "if ($env:ZHIJIE_CONTROL_PLANE_URL -cnotmatch '\Ahttps://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.trycloudflare\.com\z') { throw 'Invalid chat address. Ask your organizer for a new launcher.' }" ^
+  "if (Get-Process -Name 'zhijie-shell' -ErrorAction SilentlyContinue) { throw 'Please close Weavora completely, then open Join-Chat again.' }" ^
+  "$product = [string][char]0x7EC7 + [char]0x754C;" ^
+  "$hklm = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64');" ^
+  "$windows = $hklm.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion');" ^
+  "$root = [IO.Path]::GetFullPath($windows.GetValue('ProgramFilesDir')).TrimEnd('\') + '\';" ^
+  "$dir = $root + $product;" ^
+  "$uninstall = $windows.OpenSubKey('Uninstall\' + $product);" ^
+  "if ($uninstall -and $uninstall.GetValue('InstallLocation')) { $dir = [IO.Path]::GetFullPath($uninstall.GetValue('InstallLocation').Trim([char]34)) }" ^
+  "$exe = [IO.Path]::Combine($dir, 'zhijie-shell.exe');" ^
+  "if (!$exe.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -or ![IO.File]::Exists($exe)) { throw 'Please install the Windows x64 test build in the default Program Files folder first.' }" ^
+  "for ($p = $exe; $p; $p = [IO.Path]::GetDirectoryName($p)) {" ^
+  "if ([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReparsePoint) { throw 'Please use the original installation folder without links.' }" ^
+  "}" ^
+  "$info = New-Object System.Diagnostics.ProcessStartInfo; $info.FileName = $exe; $info.WorkingDirectory = $dir; $info.UseShellExecute = $false;" ^
+  "Write-Host 'Opening the chat trial. Use only the test account supplied by your organizer.';" ^
+  "$null = [Diagnostics.Process]::Start($info); exit 0" ^
+  "} catch { Write-Host $_.Exception.Message; exit 1 }"
+if errorlevel 1 (
+  pause
+  exit /b 1
+)
+exit /b 0
