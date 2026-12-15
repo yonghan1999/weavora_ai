@@ -1,5 +1,7 @@
 # 织界：通用 AI 自主软件研发工作空间
 
+**当前产品工作从 [Windows 两组玩家试用](projects/zhijie/docs/06b-windows-player-trial.md) 开始。** 在 `develop` 上使用 `projects/zhijie` 的桌面端、控制面、LiveKit 和 Relay。历史本机预览包不能用于双机试用。`zhijie-peer-voice` 独立保留、暂停推进。以下 Python 安装说明仅适用于工作流 CLI。
+
 这是一套已可执行的本地研发控制平面：需求接收 → 需求分析 → 产品原型/评审 → UI 视觉设计/评审 → 架构设计/评审 → 开发规划 → 编码 → 自测 → 独立测试 → 缺陷修复 → 发布准备 → 验收归档。它不限定未来业务项目的技术栈，也不绑定特定 Coding Agent。
 
 ## 环境与安装
