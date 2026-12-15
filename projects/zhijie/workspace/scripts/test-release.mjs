@@ -28,7 +28,7 @@ const windows = JSON.parse(readFileSync("desktop/shell/tauri.windows.conf.json",
 assert.deepEqual(windows.bundle.targets, ["nsis"]);
 assert.equal(windows.bundle.useLocalToolsDir, true, "Keep Windows bundler caches in the project target directory");
 if (process.platform === "win32") {
-  const candidate = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-File", "packaging/windows/test-build-candidate.ps1"], {encoding: "utf8"});
+  const candidate = spawnSync(process.env.GITHUB_ACTIONS === "true" ? "pwsh" : "powershell", ["-NoProfile", "-NonInteractive", "-File", "packaging/windows/test-build-candidate.ps1"], {encoding: "utf8"});
   assert.equal(candidate.status, 0, candidate.error?.message ?? candidate.stderr);
   process.stdout.write(candidate.stdout);
 }

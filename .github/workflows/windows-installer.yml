@@ -1,0 +1,140 @@
+name: Windows installer
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "local 仅测试安装，player 用于受控双机试用"
+        required: true
+        type: choice
+        default: local
+        options:
+          - local
+          - player
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[windows-build]')
+    runs-on: windows-2025
+    timeout-minutes: 100
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: projects/zhijie/workspace
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+      CARGO_BUILD_JOBS: '2'
+      MODE: ${{ inputs.mode || 'local' }}
+      TRIAL_ORIGIN: ${{ vars.TRIAL_ORIGIN }}
+      TRIAL_RELAY: ${{ vars.TRIAL_RELAY }}
+      TRIAL_RELAY_NAME: ${{ vars.TRIAL_RELAY_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || 'refs/heads/develop' }}
+          persist-credentials: false
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check source and put build caches on D
+        id: source
+        run: |
+          if ($PWD.Drive.Name -ne 'D' -or [IO.Path]::GetPathRoot($env:RUNNER_TEMP) -ne 'D:\') { throw 'Use a Windows x64 runner with a D: workspace' }
+          $sha = git rev-parse HEAD
+          if ($LASTEXITCODE) { throw 'Cannot determine develop commit' }
+          "commit=$sha" >> $env:GITHUB_OUTPUT
+          "Source: develop @ $sha. Mode: $env:MODE. Unsigned." >> $env:GITHUB_STEP_SUMMARY
+          if ($env:MODE -notin 'local','player') { throw 'Invalid build mode' }
+          $temp = Join-Path $PWD 'target/build-temp'
+          New-Item -ItemType Directory -Force $temp | Out-Null
+          foreach ($key in 'TMP','TEMP','TMPDIR') { "$key=$temp" >> $env:GITHUB_ENV }
+          "RUSTUP_HOME=$PWD\target\rustup" >> $env:GITHUB_ENV
+          "CARGO_HOME=$PWD\target\local-native\cargo" >> $env:GITHUB_ENV
+          "npm_config_cache=$PWD\target\npm-cache" >> $env:GITHUB_ENV
+          "RUSTUP_TOOLCHAIN=1.95.0-x86_64-pc-windows-msvc" >> $env:GITHUB_ENV
+
+      - name: Check public invitation assets before a player build
+        if: inputs.mode == 'player'
+        run: |
+          if (!$env:TRIAL_ORIGIN -or !$env:TRIAL_RELAY -or !$env:TRIAL_RELAY_NAME) {
+            throw 'Set TRIAL_ORIGIN, TRIAL_RELAY and TRIAL_RELAY_NAME as public repository variables'
+          }
+          python -B packaging/windows/player_trial.py check --origin $env:TRIAL_ORIGIN --relay $env:TRIAL_RELAY --relay-name $env:TRIAL_RELAY_NAME
+
+      - name: Prepare locked Rust dependencies and Tauri CLI
+        run: |
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
+          if ($LASTEXITCODE) { throw 'Rust installation failed' }
+          cargo fetch --locked
+          if ($LASTEXITCODE) { throw 'Cargo fetch failed' }
+          npm install --prefix target/packaging-tools --no-audit --no-fund --ignore-scripts '@tauri-apps/cli@2.12.5'
+          if ($LASTEXITCODE) { throw 'Tauri installation failed' }
+          python -B packaging/windows/player_trial.py doctor
+
+      - name: Verify Windows WebRTC SDK
+        run: |
+          $zip = "$env:TEMP\webrtc.zip"
+          $url = 'https://github.com/livekit/rust-sdks/releases/download/webrtc-a545de4/webrtc-win-x64-release.zip'
+          curl.exe --fail --location --retry 3 --max-time 600 --output $zip $url
+          if ($LASTEXITCODE -or (Get-FileHash $zip).Hash -ne '862403fcb248c7d8803487e4c22b8821c6130e89100cb9c69be95ef45ff46146') {
+            throw 'WebRTC SDK archive failed integrity check'
+          }
+          7z x $zip "-o$env:RUNNER_TEMP\sdk" -y -bso0
+          if ($LASTEXITCODE) { throw 'WebRTC SDK extraction failed' }
+          $sdk = "$env:RUNNER_TEMP\sdk\win-x64-release"
+          if ((Get-FileHash "$sdk\lib\webrtc.lib").Hash -ne '3e5959b5320579814706848a0641224db22f03a374493e90cbd235948977f930') {
+            throw 'WebRTC library failed integrity check'
+          }
+          "LK_CUSTOM_WEBRTC=$sdk" >> $env:GITHUB_ENV
+
+      - name: Test packaging and desktop UI
+        run: |
+          foreach ($test in 'test-player-trial.py','test-prepare-wintun.py','test-verify-package.py') {
+            python -B "packaging/windows/$test" -v
+            if ($LASTEXITCODE) { throw "$test failed" }
+          }
+          npm --prefix desktop/ui test
+
+      - name: Build unsigned installer and collect only verified files
+        run: |
+          $out = New-Item -Type Directory 'target/actions-output'
+          if ($env:MODE -eq 'player') {
+            python -B packaging/windows/player_trial.py build --origin $env:TRIAL_ORIGIN --relay $env:TRIAL_RELAY --relay-name $env:TRIAL_RELAY_NAME
+            if ($LASTEXITCODE) { throw 'Player build failed' }
+            $kits = @(Get-ChildItem 'target/player-trials' -Directory)
+            if ($kits.Count -ne 1) { throw 'Expected exactly one player kit' }
+            Copy-Item "$($kits[0].FullName)\*" $out.FullName -Recurse
+            $info = Get-Content "$out\organizer.json" -Raw | ConvertFrom-Json
+            $exe = Get-Item -LiteralPath "$out\player\$($info.package)"
+            if ((Get-FileHash $exe.FullName).Hash -ne $info.sha256) { throw 'Player installer mismatch' }
+          } else {
+            ./packaging/windows/build-candidate.ps1
+            if ($LASTEXITCODE) { throw 'Local build failed' }
+            $installers = @(Get-ChildItem 'target/release/bundle/nsis/*_x64-setup.exe' -File)
+            if ($installers.Count -ne 1) { throw 'Expected exactly one local installer' }
+            $exe = Copy-Item $installers[0].FullName "$out\LOCAL-ONLY-x64-setup.exe" -PassThru
+          }
+          $hash = (Get-FileHash $exe.FullName).Hash
+          "$hash  $($exe.Name)" | Set-Content "$out\SHA256.txt" -Encoding utf8
+          "Installer SHA-256: $hash" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Weavora-${{ env.MODE }}-unsigned-${{ steps.source.outputs.commit }}
+          path: projects/zhijie/workspace/target/actions-output/
+          if-no-files-found: error
+          retention-days: 7
