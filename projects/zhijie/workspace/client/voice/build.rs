@@ -6,7 +6,8 @@ fn main() {
     cc::Build::new()
         .file("src/msvc_compat.cpp")
         .file("src/microphone_access.cpp")
-        .flag("/std:c++17")
+        // C++/WinRT uses the standard coroutine header in C++20 on current MSVC.
+        .flag("/std:c++20")
         .flag("/EHsc")
         .flag("/MT")
         .compile("zhijie_voice_msvc_compat");
