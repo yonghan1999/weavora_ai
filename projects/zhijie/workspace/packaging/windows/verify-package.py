@@ -25,22 +25,41 @@ def expected_inputs(binaries, scripts, driver):
     ) for name in names}
 
 
-def check_listing(listing, expected):
+def check_listing(listing, expected, *, uninstaller=False):
     header, separator, members = listing.replace('\r\n', '\n').partition('\n----------\n')
     if not separator or 'Type = Nsis' not in header.splitlines():
         raise ValueError('不是可识别的 NSIS 安装包')
     names = [line.removeprefix('Path = ').replace('/', '\\') for line in members.splitlines() if line.startswith('Path = ')]
     product = Counter(name for name in names if not name.startswith('$PLUGINSDIR\\'))
-    if product != Counter(expected.keys()):
-        raise ValueError('包内产品文件清单不符（缺失、多余、重复或位置错误）')
+    # Newer 7-Zip exposes the NSIS WriteUninstaller output as an extra root entry.
+    if uninstaller and 'SubType = NSIS-3 Unicode (Uninstall)' not in header.splitlines():
+        raise ValueError('卸载器不是 NSIS 卸载程序')
+    has_uninstaller = not uninstaller and product['uninstall.exe'] == 1
+    if has_uninstaller:
+        del product['uninstall.exe']
+    wanted = Counter(expected.keys())
+    if product != wanted:
+        raise ValueError(f'包内产品文件清单不符，缺少 {wanted - product!r}，多出 {product - wanted!r}')
+    return has_uninstaller
+
+
+def check_archive(package, expected, seven_zip, *, uninstaller=False):
+    result = subprocess.run([seven_zip, 'l', '-slt', '-sccUTF-8', '--', package],
+                            capture_output=True, check=True, timeout=120)
+    if check_listing(result.stdout.decode('utf-8-sig'), expected, uninstaller=uninstaller):
+        # Inspect the nested archive without executing it. A renamed ordinary EXE must fail.
+        with tempfile.TemporaryDirectory(prefix='nsis-check-') as root:
+            nested = Path(root) / 'uninstall.exe'
+            with nested.open('xb') as output:
+                subprocess.run([seven_zip, 'x', '-so', '-spd', '--', package, nested.name],
+                               stdout=output, check=True, timeout=120)
+            check_archive(nested, {}, seven_zip, uninstaller=True)
 
 
 def verify(package, expected, seven_zip):
     package = package.resolve(strict=True)
     initial = file_digest(package)
-    result = subprocess.run([seven_zip, 'l', '-slt', '-sccUTF-8', '--', package],
-                            capture_output=True, check=True, timeout=120)
-    check_listing(result.stdout.decode('utf-8-sig'), expected)
+    check_archive(package, expected, seven_zip)
     digests = {}
     for name, source in expected.items():
         with subprocess.Popen([seven_zip, 'x', '-so', '-spd', '--', package, name], stdout=subprocess.PIPE) as process:

@@ -61,8 +61,8 @@
     {
       "path": "packaging/windows/verify-package.py",
       "artifactClass": "configuration",
-      "bytes": 4977,
-      "sha256": "ab0876247dcd91e1a0e4dca088505eeb1bae609892bf6f94a8af05fe85dd4402"
+      "bytes": 6071,
+      "sha256": "f35598c55bba58ea3ac80480ed11b12c866dde1d1426d435ebf89a16020acdcb"
     },
     {
       "path": "packaging/windows/prepare-wintun.py",

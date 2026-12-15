@@ -29,6 +29,21 @@ class PackageInventoryTest(unittest.TestCase):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 bundle.check_listing(self.listing(changed), self.inputs)
 
+    def test_optional_uninstaller_must_be_unique_at_root_and_checked_as_an_archive(self):
+        names = list(self.inputs)
+        self.assertFalse(bundle.check_listing(self.listing(names), self.inputs))
+        self.assertTrue(bundle.check_listing(self.listing([*names, 'uninstall.exe']), self.inputs))
+        for extra in (['uninstall.exe'] * 2, ['nested/uninstall.exe'], ['Uninstall.exe']):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                bundle.check_listing(self.listing([*names, *extra]), self.inputs)
+        plugin = '$PLUGINSDIR/System.dll'
+        subtype = 'Nsis\r\nSubType = NSIS-3 Unicode (Uninstall)'
+        bundle.check_listing(self.listing([plugin], subtype), {}, uninstaller=True)
+        for listing in (self.listing([plugin]), self.listing([plugin, 'other.exe'], subtype),
+                        self.listing(['uninstall.exe'], subtype)):
+            with self.assertRaises(ValueError):
+                bundle.check_listing(listing, {}, uninstaller=True)
+
     def test_non_installer_format_rejected(self):
         with self.assertRaises(ValueError):
             bundle.check_listing(self.listing(self.inputs, 'zip'), self.inputs)
