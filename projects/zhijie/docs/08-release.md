@@ -1,35 +1,54 @@
 # 发布准备：织界
 
-> 填写要求：默认只准备发布，不部署生产。版本和制品须先由 release-set 记录真实哈希。
+## 2026-11-22 本机候选
+
+发布版本 `0.1.0`，代码版本 `tree-776ad5115025c7729893827c7719b1bbbe51b04c52c1fd58cffeac0b0f6d66f7`。F、G 回归证据分别为 `tests/evidence/EXEC-20261121T192909Z-0f957759.json` 和 `tests/evidence/EXEC-20261121T194639Z-0df1fc38.json`。原 H 审批已在返工时撤回。
+
+本次可领取制品为 `workspace/target/delivery-20261122/zhijie-windows-x64-trial.zip`，79,541,580 字节，SHA-256 为 `6795f6a7794b43fd8560e29629501ed29eb8a36f0e5ba3190dcd058274db206b`。`release.json` 登记四个仓库内的发布配置文件。试用包及其本机验证日志存放在 D 盘的项目专用目录；ZIP 摘要通过本文纳入 H 审批基线。
+
+软硬件范围为 Windows x64 单机、WebView2、JDK 25 和 Python 3.12+。release 模式编译桌面与 Helper，控制面随包带 PostgreSQL。用新解压目录验证登录、消息持久化、冷备恢复、设备接管、授权撤销与只读健康检查。核对 ZIP 内桌面程序的 10 个页面资源，并用这些资源完成 181 项浏览器检查。原生窗口视觉效果、系统安装/卸载、签名、原生音频与网卡、跨机游戏和目标机容量均保留未验证。试用包使用说明在包内 README.md；本次没有生产操作或生产数据迁移。
+
+本机试用的回退步骤为使用包内停止脚本正常关闭后端，保留已有数据目录和冷备，在新目录中恢复到已验证的同版环境。跨版本回退需先验证数据库兼容性。独立测试报告及交付索引列出具体证据。
+
+H 最终回归证据为 `tests/evidence/EXEC-20261121T200450Z-455d32e3.json`。执行角色为 `test_engineer`，退出码 0，前后代码树摘要与本轮发布版本一致。
+
+以下为 2026-11-05 首轮候选的历史记录。
 
 ## 发布版本及变更说明
 
-{{VERSION_AND_CHANGELOG}}
+候选版本 `0.1.0`，代码版本 `tree-b070236aa74142612a11f05ec05279acebd693ae2edad770233808e61582982d`。本版本准备包含账号/社交/群组/持久房间、活动代次与恢复、双通道控制、Rust 客户端核心/Helper/Relay、桌面 UI 适配、安装更新配置、观测与受控降级，以及容量、音质、跨平台证据工具。代码版本和制品 SHA-256 以 `release.json` 为唯一记录；本次只准备发布材料，不表示已发布。
 
 ## 构建产物或制品获取方式
 
-{{ARTIFACTS_AND_HASHES}}
+登记制品为 `workspace/release/manifest.json`、`workspace/release/support-matrix.json`、`workspace/release/evidence-index.json` 和 `workspace/release/design-asset-diff.json`，均由 `release-set` 对真实文件记录哈希。`manifest.json` 的类型是 `release_configuration_not_installer`，列出安装/更新配置摘要；当前没有构建或签名后的 Windows、macOS、Linux 安装包，不将这些 JSON 称为可安装程序。
 
 ## 部署和配置说明
 
-{{DEPLOYMENT_AND_CONFIGURATION}}
+未执行生产部署。目标架构仍为单控制面、自托管 SFU、可选 Relay 与受限 Helper；初期资源预算 2 核、2 GB、Debian、5 Mbit/s。生产配置、证书、邮件、SFU、数据库备份和运营路径默认值必须由部署评审另行确认，不自动扩容、不修改生产数据。
 
 ## 数据迁移方案
 
-{{MIGRATION_OR_NOT_APPLICABLE_WITH_REASON}}
+控制面使用 Flyway V1～V8 单向迁移，真实嵌入式 PostgreSQL 17.5 已验证全新迁移、迁移后重启和关键并发路径。生产升级前须备份并单独评审数据量、锁与回退；禁止原地改写已执行迁移或物理删除业务数据。当前未执行生产数据迁移。
 
 ## 安全检查结果
 
-{{SECURITY_CHECK_RESULTS}}
+当前代码树自测覆盖认证/会话、执行时权限、跨房隔离、旧代次、撤销、日志秘密脱敏、Helper 白名单及 Relay 授权。未执行外部渗透、生产密钥/证书、真实 TUN 与系统路由核验。依赖清单仍有 `unreviewed` 许可证项，维护责任和法律义务待审核，不能视为许可证合规已完成。
 
 ## 已知问题列表
 
-{{KNOWN_ISSUES_OR_NONE}}
+- 外部邮件、真实 SFU 音质/设备、真实 TUN/直连/Relay 组合未验收。
+- 三平台安装、签名、更新、卸载、游戏版本和跨平台互通未实测。
+- C0～C4 容量、12 人 60 分钟、100 人在线/分房及 AC-040 听辨未实测，工具夹具不构成通过证据。
+- 候选 Tauri/LiveKit 及运营默认路径未由完整 SP 证据定案；构建存在 JDK 动态代理与 Rust 未读字段警告。
+- 没有开放的工作流缺陷；上述均为明确保留的验证或许可证缺口。
 
 ## 回滚或恢复方案
 
-{{ROLLBACK_OR_RECOVERY}}
+本次未部署，无需生产回滚。后续部署如失败，应停止新版本接入，恢复部署前应用制品和配置，并按已验证备份执行数据恢复或前向补偿；不得回滚为关闭授权、撤销、隔离或容量检查。客户端退出/失权须清理自身会话、TUN、路由与 Peer，不修改默认路由、DNS 或物理 LAN。
 
 ## 发布检查清单
 
-{{RELEASE_CHECKLIST}}
+- `0.1.0` 版本、当前代码树与四类登记制品哈希由 H 门禁核验。
+- F/G/H 完整本地回归均须绑定各自阶段与当前代码树，REQ-001～REQ-028 用例可追踪且无开放缺陷。
+- 支持矩阵、验证清单和证据索引公开全部未验证项；59 个已跟踪设计资产摘要无差异。
+- H 批准只表示发布材料与已知风险已评审，不授权生产部署、签名、标签、远程推送或最终验收。

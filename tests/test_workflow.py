@@ -113,6 +113,62 @@ INTERACTIVE_HTML = """<!doctype html>
 """
 
 
+class CliParserTests(unittest.TestCase):
+    def test_execution_command_does_not_replace_subcommand(self):
+        from workflow.cli import parser
+
+        task_args = parser().parse_args([
+            "task-run", "demo", "TASK-001", "--actor", "developer", "--command", "node test.js",
+        ])
+        self.assertEqual(task_args.command, "task-run")
+        self.assertEqual(task_args.exec_command, "node test.js")
+
+        check_args = parser().parse_args([
+            "add-check", "demo", "--check-id", "self-test", "--stage", "F_SELF_TEST",
+            "--command", "npm test",
+        ])
+        self.assertEqual(check_args.command, "add-check")
+        self.assertEqual(check_args.exec_command, "npm test")
+
+        unblock_args = parser().parse_args([
+            "unblock", "demo", "--actor", "人类评审", "--human-confirm", HUMAN_CONFIRMATION,
+        ])
+        self.assertEqual(unblock_args.command, "unblock")
+        self.assertEqual(unblock_args.human_confirm, HUMAN_CONFIRMATION)
+
+    def test_windows_uses_bash_for_posix_project_commands_when_available(self):
+        from workflow.engine import shell_invocation
+
+        invocation, use_shell, mode = shell_invocation("./mvnw test", "nt", "C:/Git/bin/bash.exe")
+        self.assertEqual(invocation, ["C:/Git/bin/bash.exe", "-o", "pipefail", "-c", "./mvnw test"])
+        self.assertFalse(use_shell)
+        self.assertEqual(mode, "bash -o pipefail -c")
+
+    def test_tree_digest_excludes_generated_dependency_and_build_directories(self):
+        from workflow.engine import tree_digest
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "src").mkdir()
+            (root / "src/main.txt").write_text("source", encoding="utf-8")
+            (root / "target/generated").mkdir(parents=True)
+            (root / "target/generated/output.bin").write_bytes(b"generated")
+            (root / "node_modules/package").mkdir(parents=True)
+            (root / "node_modules/package/index.js").write_text("dependency", encoding="utf-8")
+            original = tree_digest(root)
+            self.assertEqual(original, tree_digest(root))
+            (root / "src/main.txt").write_text("changed", encoding="utf-8")
+            self.assertNotEqual(original, tree_digest(root))
+
+    def test_windows_wsl_launcher_falls_back_to_native_cmd(self):
+        from unittest.mock import patch
+        from workflow.engine import shell_invocation
+        with patch("workflow.engine.shutil.which", side_effect=["C:/Windows/System32/bash.exe", None]):
+            invocation, use_shell, _ = shell_invocation("python --version", "nt")
+        self.assertEqual(invocation, ["cmd.exe", "/d", "/s", "/c", "python --version"])
+        self.assertFalse(use_shell)
+
+
 class CleanCheckoutTests(unittest.TestCase):
     def test_missing_temporary_root_is_created(self):
         with tempfile.TemporaryDirectory() as clean_checkout:
@@ -203,6 +259,57 @@ class WorkflowTests(unittest.TestCase):
         (base / document).write_text(content, encoding="utf-8")
         (base / html).parent.mkdir(parents=True, exist_ok=True)
         (base / html).write_text(INTERACTIVE_HTML, encoding="utf-8")
+
+    def test_reopen_requirements_preserves_assets_and_invalidates_old_approvals(self):
+        request = self.submit_requirements()
+        self.approve(request["approval_id"])
+        self.write_design("B1_PROTOTYPE")
+        pending = self.engine.submit(self.project_id, "designer", "product_designer")["request"]
+        base = self.engine.project_dir(self.project_id)
+        paths = [base / relative for relative in self.engine.approval_files(self.project_id, "B1_PROTOTYPE")]
+        paths += list((base / "approvals").glob("APR-*.json"))
+        before = {path: path.read_bytes() for path in paths}
+        reopened = self.engine.reopen_requirements(
+            self.project_id, "operator", "workflow_operator", "用户要求根据带宽限制重新分析需求",
+        )
+        self.assertEqual((reopened["stage"], reopened["status"]), ("B_REQUIREMENTS", "in_progress"))
+        self.assertEqual(reopened["approvals"][0]["approval_id"], request["approval_id"])
+        self.assertIn(request["approval_id"], reopened["invalidated_approval_ids"])
+        self.assertIn(pending["approval_id"], reopened["invalidated_approval_ids"])
+        self.assertIsNone(self.engine.current_approval_request(self.project_id, required=False))
+        for path, content in before.items():
+            self.assertEqual(path.read_bytes(), content)
+        # 即使需求内容未变，旧批准也不能满足新一轮原型门禁。
+        gate = check_stage(self.engine, self.project_id, "B1_PROTOTYPE")
+        self.assertIn("缺少人工批准记录：B_REQUIREMENTS", gate.errors)
+        new_request = self.engine.submit(self.project_id, "analyst", "requirements_analyst")["request"]
+        self.assertNotEqual(new_request["approval_id"], request["approval_id"])
+        self.approve(new_request["approval_id"])
+        self.assertTrue(check_stage(self.engine, self.project_id, "B1_PROTOTYPE").ok)
+        event = next(item for item in self.engine.load(self.project_id)["history"]
+                     if item["event"] == "requirements_reopened")
+        self.assertEqual(event["from_stage"], "B1_PROTOTYPE")
+        self.assertFalse(event["human_authorization"])
+
+    def test_reopen_requirements_rejects_invalid_context_without_changes(self):
+        base = self.engine.project_dir(self.project_id)
+        before = (base / "state.json").read_bytes()
+        for role, reason in [("developer", "用户要求变更"), ("workflow_operator", " "),
+                             ("workflow_operator", "当前已是需求阶段")]:
+            with self.assertRaises(WorkflowError):
+                self.engine.reopen_requirements(self.project_id, "operator", role, reason)
+            self.assertEqual((base / "state.json").read_bytes(), before)
+
+    def test_reopen_requirements_rolls_back_on_audit_failure(self):
+        request = self.submit_requirements()
+        self.approve(request["approval_id"])
+        base = self.engine.project_dir(self.project_id)
+        before = (base / "state.json").read_bytes()
+        from unittest.mock import patch
+        with patch.object(self.engine, "audit", side_effect=OSError("模拟审计写入失败")):
+            with self.assertRaises(OSError):
+                self.engine.reopen_requirements(self.project_id, "operator", "workflow_operator", "用户变更")
+        self.assertEqual((base / "state.json").read_bytes(), before)
 
     def test_installation_and_json_contracts(self):
         result = check_installation()
@@ -307,6 +414,66 @@ class WorkflowTests(unittest.TestCase):
             self.engine.approve(self.project_id, request["approval_id"], "approved", "人类评审", HUMAN_CONFIRMATION)
         self.assertEqual(self.engine.load(self.project_id)["status"], "awaiting_approval")
 
+    def reach_architecture(self):
+        self.approve(self.submit_requirements()["approval_id"])
+        for stage in ["B1_PROTOTYPE", "B2_UI"]:
+            self.write_design(stage)
+            self.approve(self.engine.submit(self.project_id, "designer", "design_reviewer")["request"]["approval_id"])
+
+    def test_rebaseline_preserves_files_and_requires_all_new_approvals(self):
+        self.reach_architecture()
+        base = self.engine.project_dir(self.project_id)
+        originals = {path: path.read_bytes() for path in (base / "approvals").glob("*.json")}
+        ui_path = base / "workspace/design/ui/index.html"
+        ui_before = ui_path.read_bytes()
+        state = self.engine.rebaseline(self.project_id, "operator", "workflow_operator", "用户新增真实媒体消息")
+        self.assertEqual((state["stage"], state["status"]), ("B_REQUIREMENTS", "in_progress"))
+        self.assertEqual(state["approvals"], [])
+        self.assertEqual(ui_path.read_bytes(), ui_before)
+        for path, content in originals.items():
+            self.assertEqual(path.read_bytes(), content)
+        event = next(item for item in reversed(state["history"]) if item["event"] == "requirements_rebaseline")
+        self.assertEqual(len(event["invalidated_approval_ids"]), 3)
+        self.assertFalse(event["human_authorization"])
+        result = check_stage(self.engine, self.project_id, "C_DESIGN")
+        self.assertTrue(any("缺少人工批准记录" in error for error in result.errors))
+        request = self.engine.submit(self.project_id, "analyst", "requirements_analyst")["request"]
+        self.assertEqual(request["stage"], "B_REQUIREMENTS")
+        self.assertEqual(self.engine.load(self.project_id)["status"], "awaiting_approval")
+
+    def test_rebaseline_pending_request_is_invalidated_without_deleting_history(self):
+        self.reach_architecture()
+        base = self.engine.project_dir(self.project_id)
+        sections = self.engine.stages["C_DESIGN"]["documents"]["docs/03-architecture.md"]
+        (base / "docs/03-architecture.md").write_text(
+            "# 架构\n\n" + "\n\n".join(f"## {section}\n\n已设计 REQ-001。" for section in sections), encoding="utf-8",
+        )
+        request = self.engine.submit(self.project_id, "reviewer", "architecture_reviewer")["request"]
+        self.engine.rebaseline(self.project_id, "operator", "workflow_operator", "调整需求")
+        self.assertIsNone(self.engine.current_approval_request(self.project_id, required=False))
+        self.assertTrue((base / f"approvals/{request['approval_id']}.request.json").is_file())
+        self.assertEqual(self.engine.load(self.project_id)["stage"], "B_REQUIREMENTS")
+
+    def test_rebaseline_guards_and_transaction_rollback(self):
+        from unittest.mock import patch
+
+        with self.assertRaisesRegex(WorkflowError, "架构阶段"):
+            self.engine.rebaseline(self.project_id, "operator", "workflow_operator", "调整需求")
+        self.reach_architecture()
+        before = self.engine.load(self.project_id)
+        for actor, role, reason in [("operator", "developer", "调整需求"), ("operator", "workflow_operator", " "), (" ", "workflow_operator", "调整需求")]:
+            with self.assertRaisesRegex(WorkflowError, "具体原因"):
+                self.engine.rebaseline(self.project_id, actor, role, reason)
+        with patch.object(self.engine, "save", side_effect=OSError("模拟写入失败")):
+            with self.assertRaises(OSError):
+                self.engine.rebaseline(self.project_id, "operator", "workflow_operator", "调整需求")
+        self.assertEqual(self.engine.load(self.project_id), before)
+        tasks_path = self.engine.project_dir(self.project_id) / "tasks/tasks.json"
+        atomic_json(tasks_path, {"schema_version": 1, "tasks": [{"id": "TASK-001"}]})
+        with self.assertRaisesRegex(WorkflowError, "已有开发任务"):
+            self.engine.rebaseline(self.project_id, "operator", "workflow_operator", "调整需求")
+        self.assertEqual(self.engine.load(self.project_id), before)
+
     def test_rejection_revision_and_resubmission(self):
         first = self.submit_requirements()
         with self.assertRaisesRegex(WorkflowError, "具体原因"):
@@ -319,6 +486,62 @@ class WorkflowTests(unittest.TestCase):
         decisions = list((self.engine.project_dir(self.project_id) / "approvals").glob("*.decision.json"))
         self.assertEqual(len(decisions), 1)
         self.assertIn("负数边界", decisions[0].read_text(encoding="utf-8"))
+
+    def prepare_acceptance_rework(self):
+        self.reach_architecture()
+        base = self.engine.project_dir(self.project_id)
+        sections = self.engine.stages["C_DESIGN"]["documents"]["docs/03-architecture.md"]
+        (base / "docs/03-architecture.md").write_text(
+            "# 架构\n" + "\n".join(f"## {section}\nREQ-001 已设计。" for section in sections), encoding="utf-8")
+        self.approve(self.engine.submit(self.project_id, "architect", "architecture_reviewer")["request"]["approval_id"])
+        self.engine.add_task(self.project_id, {
+            "id": "TASK-001", "title": "加法", "requirement_ids": ["REQ-001"], "depends_on": [],
+            "input": "输入", "output": "输出", "acceptance": "正确加法", "test": "python --version", "rollback": "回退",
+        })
+        for relative, headings in self.engine.stages["D_PLANNING"]["documents"].items():
+            (base / relative).write_text("# 计划\n" + "\n".join(
+                f"## {heading}\nREQ-001 TASK-001 有限修复。" for heading in headings), encoding="utf-8")
+        state = self.engine.load(self.project_id)
+        state.update(stage="I_ACCEPTANCE", status="awaiting_approval")
+        state["approvals"].append({"approval_id": "APR-H-old", "stage": "H_RELEASE", "decision": "approved"})
+        self.engine.save(self.project_id, state)
+        atomic_json(base / "approvals/current.json", {"approval_id": "APR-I-pending"})
+        return base
+
+    def test_reopen_development_preserves_history_and_requires_new_release_approval(self):
+        base = self.prepare_acceptance_rework()
+        paths = [base / "tasks/tasks.json", *list((base / "approvals").glob("*.decision.json"))]
+        before = {path: path.read_bytes() for path in paths}
+        state = self.engine.reopen_development(self.project_id, "operator", "workflow_operator", "验收发现加法缺口")
+        self.assertEqual((state["stage"], state["status"]), ("D_PLANNING", "in_progress"))
+        self.assertIn("APR-H-old", state["invalidated_approval_ids"])
+        self.assertIn("APR-I-pending", state["invalidated_approval_ids"])
+        self.assertIsNone(self.engine.current_approval_request(self.project_id, required=False))
+        self.assertTrue(check_stage(self.engine, self.project_id, "D_PLANNING").ok)
+        self.assertIn("缺少人工批准记录：H_RELEASE", check_stage(self.engine, self.project_id, "I_ACCEPTANCE").errors)
+        for path, content in before.items():
+            self.assertEqual(path.read_bytes(), content)
+        self.assertFalse(state["history"][-1]["human_authorization"])
+
+    def test_reopen_development_guards_and_atomic_rollback(self):
+        base = self.prepare_acceptance_rework()
+        from unittest.mock import patch
+        before = {path: path.read_bytes() for path in [base / "state.json", base / "audit.jsonl", base / "approvals/current.json"]}
+        for actor, role, reason in [("", "workflow_operator", "缺口"), ("operator", "developer", "缺口"),
+                                    ("operator", "workflow_operator", " ")]:
+            with self.assertRaises(WorkflowError):
+                self.engine.reopen_development(self.project_id, actor, role, reason)
+        with patch.object(self.engine, "audit", side_effect=OSError("模拟审计失败")):
+            with self.assertRaises(OSError):
+                self.engine.reopen_development(self.project_id, "operator", "workflow_operator", "缺口")
+        for path, content in before.items():
+            self.assertEqual(path.read_bytes(), content)
+        requirements = base / "docs/02-requirements.md"
+        requirements.write_text(REQUIREMENTS + "\n改变基线\n", encoding="utf-8")
+        with self.assertRaisesRegex(WorkflowError, "基线"):
+            self.engine.reopen_development(self.project_id, "operator", "workflow_operator", "缺口")
+        for path, content in before.items():
+            self.assertEqual(path.read_bytes(), content)
 
     def test_withdraw_pending_approval_for_revision(self):
         first = self.submit_requirements()
@@ -333,6 +556,48 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(self.engine.load(self.project_id)["status"], "failed")
         self.engine.retry(self.project_id, "operator", "workflow_operator", "外部条件已恢复")
         self.assertEqual(self.engine.load(self.project_id)["status"], "in_progress")
+
+    def test_human_unblock_resets_retry_budget_and_preserves_history(self):
+        state = self.engine.load(self.project_id)
+        state["stage"] = "D_PLANNING"
+        self.engine.save(self.project_id, state)
+        self.engine.add_task(self.project_id, {
+            "id": "TASK-001", "title": "验证人工解除阻塞", "requirement_ids": ["REQ-001"], "depends_on": [],
+            "input": "输入", "output": "输出", "acceptance": "验收", "test": "python --version", "rollback": "回退",
+        })
+        tasks_path = self.engine.project_dir(self.project_id) / "tasks/tasks.json"
+        tasks = json.loads(tasks_path.read_text(encoding="utf-8"))
+        tasks["tasks"][0].update({"status": "failed", "attempts": 3, "evidence": ["tests/evidence/previous.json"]})
+        atomic_json(tasks_path, tasks)
+        state = self.engine.load(self.project_id)
+        state.update({"stage": "E_IMPLEMENTATION", "status": "blocked", "active_task_id": "TASK-001"})
+        state["retry_counts"] = {"E_IMPLEMENTATION": 3}
+        self.engine.save(self.project_id, state)
+        base = self.engine.project_dir(self.project_id)
+        state_before = (base / "state.json").read_bytes()
+        audit_before = (base / "audit.jsonl").read_bytes()
+
+        with self.assertRaisesRegex(WorkflowError, "人工确认"):
+            self.engine.unblock(self.project_id, "人类评审", "wrong")
+        with self.assertRaisesRegex(WorkflowError, "具体的人类"):
+            self.engine.unblock(self.project_id, "ai", HUMAN_CONFIRMATION)
+        self.assertEqual((base / "state.json").read_bytes(), state_before)
+        self.assertEqual((base / "audit.jsonl").read_bytes(), audit_before)
+
+        unblocked = self.engine.unblock(self.project_id, "人类评审", HUMAN_CONFIRMATION)
+        self.assertEqual(unblocked["status"], "in_progress")
+        self.assertEqual(unblocked["retry_counts"]["E_IMPLEMENTATION"], 0)
+        event = unblocked["history"][-1]
+        self.assertEqual((event["from"], event["to"]), ("blocked", "in_progress"))
+        self.assertTrue(event["human_authorization"])
+        self.assertEqual(event["actor"], "人类评审")
+        audit = [json.loads(line) for line in (base / "audit.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(audit[-1], event)
+        task = json.loads(tasks_path.read_text(encoding="utf-8"))["tasks"][0]
+        self.assertEqual(task["attempts"], 0)
+        self.assertEqual(task["evidence"], ["tests/evidence/previous.json"])
+        with self.assertRaisesRegex(WorkflowError, "只有已阻塞"):
+            self.engine.unblock(self.project_id, "人类评审", HUMAN_CONFIRMATION)
 
     def test_pause_resume_persists_status(self):
         self.submit_requirements()
@@ -358,6 +623,158 @@ class WorkflowTests(unittest.TestCase):
         self.engine.save(self.project_id, state)
         with self.assertRaisesRegex(WorkflowError, "依赖任务尚未完成"):
             self.engine.run_task(self.project_id, "TASK-002", "developer", "developer", "python --version")
+
+    def test_task_text_file_round_trip_and_rejection_before_writes(self):
+        from workflow.cli import dispatch, parser
+
+        state = self.engine.load(self.project_id)
+        state["stage"] = "D_PLANNING"
+        self.engine.save(self.project_id, state)
+        text = {"title": "注册与找回 🔑", "input": "已批准需求", "output": "实现与用例",
+                "acceptance": "找回后可登录吗？", "rollback": "撤回变更"}
+        source = self.root / "任务说明.json"
+        args = ["--root", str(self.root), "add-task", self.project_id, "--task-id", "TASK-001",
+                "--requirements", "REQ-001", "--test", "python --version"]
+        project = self.engine.project_dir(self.project_id)
+        paths = [project / "tasks/tasks.json", project / "audit.jsonl"]
+        before = [path.read_bytes() for path in paths]
+        for invalid, extra in [(b'\xff', []), (b'{}', []), (b'[]', []),
+                               (json.dumps(text | {"test": "other"}).encode(), []),
+                               (json.dumps(text | {"title": "??LiveKit????????"}).encode(), []),
+                               (json.dumps(text | {"output": "\ufffd"}).encode(), []),
+                               (json.dumps(text | {"acceptance": 42}).encode(), []),
+                               (json.dumps(text).encode(), ["--title", "重复"])]:
+            source.write_bytes(invalid)
+            with self.subTest(invalid=invalid, extra=extra), self.assertRaises(WorkflowError):
+                dispatch(parser().parse_args(args + ["--text-file", str(source)] + extra))
+            self.assertEqual([path.read_bytes() for path in paths], before)
+        with self.assertRaises(WorkflowError):
+            dispatch(parser().parse_args(args + ["--title", "缺少其他字段"]))
+        source.write_text(json.dumps(text, ensure_ascii=False), encoding="utf-8-sig")
+        result = dispatch(parser().parse_args(args + ["--text-file", str(source)]))
+        self.assertEqual({key: result[key] for key in text}, text)
+        for record in [json.loads(paths[0].read_bytes())["tasks"][0], json.loads(paths[1].read_bytes().splitlines()[-1])["task"]]:
+            self.assertEqual({key: record[key] for key in text}, text)
+        self.assertNotIn("task_text_warnings", self.engine.status(self.project_id))
+        stored = json.loads(paths[0].read_bytes())
+        stored["tasks"][0]["acceptance"] = "????????"
+        atomic_json(paths[0], stored)
+        before = [path.read_bytes() for path in paths]
+        self.assertEqual(self.engine.status(self.project_id)["task_text_warnings"],
+                         [{"task_id": "TASK-001", "fields": ["acceptance"]}])
+        self.assertEqual([path.read_bytes() for path in paths], before)
+        paths[0].write_text("null", encoding="utf-8")
+        status = self.engine.status(self.project_id)
+        self.assertEqual(status["state"]["stage"], "D_PLANNING")
+        self.assertEqual(status["task_text_warnings"][0]["path"], "tasks/tasks.json")
+
+    def test_repair_task_text_requires_review_and_fresh_execution(self):
+        from unittest.mock import patch
+        from workflow.cli import dispatch, parser
+
+        base = self.engine.project_dir(self.project_id)
+        path = base / "tasks/tasks.json"
+        state = self.engine.load(self.project_id)
+        state["stage"] = "D_PLANNING"
+        self.engine.save(self.project_id, state)
+        task = self.engine.add_task(self.project_id, {
+            "id": "TASK-001", "title": "验证", "requirement_ids": ["REQ-001"], "depends_on": [],
+            "input": "解释器", "output": "版本", "acceptance": "输出版本", "test": "python --version", "rollback": "无需回退",
+        })
+        state["stage"] = "E_IMPLEMENTATION"
+        self.engine.save(self.project_id, state)
+        old = self.engine.run_task(self.project_id, task["id"], "developer", "developer", task["test"])
+        data = json.loads(path.read_bytes())
+        data["tasks"][0]["acceptance"] = "??????"
+        atomic_json(path, data)
+        watched = [path, base / "audit.jsonl", base / "state.json", base / old["path"]]
+        before = [item.read_bytes() for item in watched]
+        source = self.root / "replacement.json"
+        text = {"acceptance": "输出解释器版本号"}
+        source.write_text(json.dumps(text, ensure_ascii=False), encoding="utf-8-sig")
+        args = ["--root", str(self.root), "repair-task-text", self.project_id, task["id"],
+                "--text-file", str(source), "--reason", "隔离测试夹具"]
+        preview = dispatch(parser().parse_args(args))
+        self.assertFalse(preview["applied"])
+        self.assertEqual(preview["previous_task"], data["tasks"][0])
+        self.assertEqual(preview["replacement"], text)
+        apply = ["--apply-digest", preview["review_digest"], "--actor", "测试人员", "--human-confirm", HUMAN_CONFIRMATION]
+        for extra in (["--actor", "测试人员"], apply[:-2], [*apply, "--actor", "AI"],
+                      [*apply, "--reason", "其他依据"], [*apply, "--apply-digest", "旧摘要"]):
+            with self.subTest(extra=extra), self.assertRaises(WorkflowError):
+                dispatch(parser().parse_args(args + extra))
+        for invalid in ({}, {**text, "test": "different"}, {"acceptance": "??????"}, {**text, "title": "另一个任务"}, {"acceptance": "另一份有效文字"}):
+            source.write_text(json.dumps(invalid), encoding="utf-8")
+            with self.subTest(invalid=invalid), self.assertRaises(WorkflowError):
+                dispatch(parser().parse_args(args + apply))
+        self.assertEqual([item.read_bytes() for item in watched], before)
+        source.write_text(json.dumps(text), encoding="utf-8")
+        for stage, status, active in [("F_SELF_TEST", "in_progress", None), ("E_IMPLEMENTATION", "paused", None),
+                                      ("E_IMPLEMENTATION", "in_progress", task["id"])]:
+            self.engine.save(self.project_id, {**state, "stage": stage, "status": status, "active_task_id": active})
+            with self.assertRaises(WorkflowError):
+                dispatch(parser().parse_args(args + apply))
+        atomic_json(base / "state.json", json.loads(before[2]))
+        atomic_json(path, {"tasks": [*data["tasks"], {"id": "TASK-002", "depends_on": [task["id"]], "status": "completed"}]})
+        with self.assertRaisesRegex(WorkflowError, "依赖"):
+            dispatch(parser().parse_args(args + apply))
+        atomic_json(path, data)
+        with patch.object(self.engine, "audit", side_effect=OSError("审计不可写")), self.assertRaises(OSError):
+            self.engine.repair_task_text(self.project_id, task["id"], text, "隔离测试夹具", preview["review_digest"], "测试人员", HUMAN_CONFIRMATION)
+        self.assertEqual([item.read_bytes() for item in watched], before)
+        self.assertTrue(dispatch(parser().parse_args(args + apply))["applied"])
+        with self.assertRaises(WorkflowError):
+            dispatch(parser().parse_args(args + apply))
+        updated = json.loads(path.read_bytes())["tasks"][0]
+        expected = {**data["tasks"][0], **text, "status": "pending"}
+        for field in ("last_evidence", "last_evidence_sha256"):
+            expected.pop(field)
+        self.assertEqual(updated, expected)
+        self.assertEqual([item.read_bytes() for item in watched[2:]], before[2:])
+        self.assertTrue(watched[1].read_bytes().startswith(before[1]))
+        event = json.loads(watched[1].read_bytes().splitlines()[-1])
+        self.assertEqual(event["event"], "task_text_repaired")
+        self.assertEqual(event["previous_task"], data["tasks"][0])
+        self.assertEqual(event["review_digest"], preview["review_digest"])
+        fresh = self.engine.run_task(self.project_id, task["id"], "developer", "developer", task["test"])
+        self.assertNotEqual(fresh["path"], old["path"])
+        completed = json.loads(path.read_bytes())["tasks"][0]
+        self.assertEqual((completed["status"], completed["attempts"], completed["evidence"]),
+                         ("completed", 2, [old["path"], fresh["path"]]))
+
+    def test_legacy_unreadable_task_cannot_run_or_pass_task_gates(self):
+        from unittest.mock import patch
+
+        state = self.engine.load(self.project_id)
+        state["stage"] = "D_PLANNING"
+        self.engine.save(self.project_id, state)
+        for task_id in ("TASK-001", "TASK-002"):
+            self.engine.add_task(self.project_id, {
+                "id": task_id, "title": "检查版本", "requirement_ids": ["REQ-001"], "depends_on": [],
+                "input": "解释器", "output": "版本", "acceptance": "输出版本", "test": "python --version", "rollback": "无需回退",
+            })
+        base = self.engine.project_dir(self.project_id)
+        tasks_path = base / "tasks/tasks.json"
+        tasks = json.loads(tasks_path.read_bytes())
+        tasks["tasks"][0].update(acceptance="????????", rollback="\ufffd")
+        atomic_json(tasks_path, tasks)
+        for stage in ("D_PLANNING", "E_IMPLEMENTATION"):
+            with self.subTest(stage=stage):
+                errors = check_stage(self.engine, self.project_id, stage).errors
+                self.assertRegex("\n".join(errors), r"TASK-001[^\n]*acceptance[^\n]*rollback")
+
+        state["stage"] = "E_IMPLEMENTATION"
+        self.engine.save(self.project_id, state)
+        paths = [tasks_path, base / "state.json", base / "audit.jsonl"]
+        before = [path.read_bytes() for path in paths]
+        with patch.object(self.engine, "_execute") as execute:
+            with self.assertRaisesRegex(WorkflowError, r"TASK-001.*acceptance.*rollback"):
+                self.engine.run_task(self.project_id, "TASK-001", "developer", "developer", "python --version")
+            execute.assert_not_called()
+        self.assertEqual([path.read_bytes() for path in paths], before)
+        self.assertEqual(list((base / "tests/evidence").glob("*.json")), [])
+        evidence = self.engine.run_task(self.project_id, "TASK-002", "developer", "developer", "python --version")
+        self.assertEqual(evidence["exit_code"], 0)
 
     def test_task_execution_requires_developer_and_registered_command(self):
         state = self.engine.load(self.project_id)

@@ -67,6 +67,26 @@ python zhijie.py add-task my-app --task-id TASK-001 --title "实现核心功能"
 python zhijie.py submit my-app --actor tech-lead --role tech_lead
 ```
 
+如果 shell 管道不能可靠传递中文，先将五项说明保存为 UTF-8 JSON（可含 BOM），再从文件登记；不与 `--title` 等内联说明混用。命令、需求和依赖仍须显式指定，文件不能改写任务状态。
+
+```json
+{"title":"实现核心功能","input":"已批准需求和设计","output":"实现与测试","acceptance":"AC-001 通过","rollback":"回退本任务变更"}
+```
+
+```bash
+python zhijie.py add-task my-app --task-id TASK-001 --requirements REQ-001 --test "项目测试命令" --text-file "任务说明.json"
+```
+
+`status <项目标识>` 在发现任务说明为空、含替换字符或主要由连续问号组成时，返回 `task_text_warnings`，列出任务和字段，不会改写任务和审计。`task-run` 不会为这类任务启动命令、消耗重试次数或生成证据；其他无依赖的正常任务仍可执行。检查任务清单的阶段门禁也会报告损坏字段，即使任务已标记完成。已有损坏记录须从可信原文核对，不能从问号反推验收条件。
+
+更正时，为单个任务准备一个 UTF-8 JSON 对象，仅填写 `task_text_warnings` 列出的损坏字段。没有可信原文时，替代文字须由负责人逐项审阅，不能当作历史原文。先运行不写项目记录的预览：
+
+```bash
+python zhijie.py repair-task-text my-app TASK-001 --text-file "更正说明.json" --reason "核对依据"
+```
+
+核对输出的原任务、替代文字及 `result_status`。**仅人类本人**可在同一命令末尾追加 `--apply-digest <review_digest> --actor <姓名> --human-confirm I_CONFIRM_HUMAN_DECISION`。预览后若任务、阶段、依据或文字变化，须重新审阅。这个确认仅更正文字，不批准阶段、不调整需求或测试命令；不接受用于改写可读字段。
+
 E 阶段真实执行命令并保存证据：
 
 ```bash
@@ -122,6 +142,16 @@ python zhijie.py archive my-app --actor release-archivist
 
 ## 暂停、恢复、重试和取消
 
+H 发布准备或 I 最终验收发现原批准范围内的功能缺口，可保留历史退回开发规划：
+
+```powershell
+python zhijie.py reopen-development my-app --actor operator --role workflow_operator --reason "验收发现真实链路未贯通，补齐原需求并重新取证"
+```
+
+原需求与设计必须仍有效；命令使 H/I 批准失效，保留任务和证据。补充任务后重新走 E/F/G/H/I，不沿用旧回归代替新实现验证；H/I 仍须由人类审批。
+
+用户明确变更需求时，可在开发前的原型、UI 或架构阶段执行 `python zhijie.py reopen-requirements my-app --actor operator --role workflow_operator --reason "用户要求重新分析范围"`。命令退回需求分析并使历史批准不再适用于新一轮，保留原型/UI 及全部审批历史；不得将其当作人工批准或跳过后续评审。
+
 ```bash
 python zhijie.py pause my-app --actor operator --role workflow_operator --reason "等待外部条件"
 python zhijie.py resume my-app --actor operator --role workflow_operator
@@ -132,9 +162,25 @@ python zhijie.py cancel my-app --actor operator --role workflow_operator --reaso
 
 新终端或新会话先运行 `status`，无需依赖旧对话。框架元数据由项目级回滚日志保护，异常或崩溃会在下次带锁访问时恢复；外部命令副作用和业务工作区文件不会自动回滚。重试次数耗尽会阻塞并需要人工介入。
 
+架构阶段尚无开发任务时，用户决定扩大需求可通过 CLI 返回需求分析（历史文件保留，旧批准不再沿用）：
+
+```powershell
+python zhijie.py rebaseline my-app --actor operator --role workflow_operator --reason "用户决定新增交付范围，重新评审需求和设计"
+```
+
+更新需求后重新 `submit`，依次由人类审批 B、B1、B2、C；`rebaseline` 不执行或替代任何人工批准。已有开发任务时不允许使用此命令。
+
+**解除阻塞只能由人类在确认失败原因已处理后执行：**
+
+```bash
+python zhijie.py unblock my-app --actor "你的姓名" --human-confirm I_CONFIRM_HUMAN_DECISION
+```
+
+该命令重置当前阶段的重试预算；若活动任务已耗尽执行次数，同时重置其任务次数。全部失败证据和历史均保留。它不是阶段审批，不代替 `approve`，也不跳过质量门禁。
+
 ## Git 提交与推送
 
-本地提交默认放在需求/设计批准、开发规划通过、单个任务验证通过、缺陷回归通过、自测/独立测试通过、发布批准和最终验收之后。待审批、测试失败、未验证或混入无关变更时不提交。本地 commit 与远程 push 分开授权，详细节点、提交前检查和提交说明格式见 `workflow/spec/GIT.md`。
+阶段性任务达到已验证节点并取得所需人工批准后，自动按逻辑拆分提交；已验证提交进入 `develop` 后自动推送至 `origin/develop`，无需逐次确认。待审批、验证失败或未验证的工作不自动提交或推送。节点、检查清单及授权范围见 `workflow/spec/GIT.md`。
 
 ## 质量检查与测试
 

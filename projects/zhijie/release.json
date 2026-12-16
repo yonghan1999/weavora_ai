@@ -1,6 +1,29 @@
 {
   "schema_version": 1,
-  "version": null,
-  "code_version": null,
-  "artifacts": []
+  "version": "0.1.0",
+  "code_version": "tree-776ad5115025c7729893827c7719b1bbbe51b04c52c1fd58cffeac0b0f6d66f7",
+  "artifacts": [
+    {
+      "path": "release/manifest.json",
+      "sha256": "22f958c417d4cde1a1730d26be54f6474d89fa8df8fcdf0620b7e9257f613dbd",
+      "bytes": 3925
+    },
+    {
+      "path": "release/support-matrix.json",
+      "sha256": "b3a4faaa1abfd79585937e87ea3255268292cce74d77321fcb212c5adec44ca0",
+      "bytes": 1371
+    },
+    {
+      "path": "release/evidence-index.json",
+      "sha256": "203fa8df3edf2018a119265ce44b1bebe55e8a43e8022a1a8301676dda1927e5",
+      "bytes": 1743
+    },
+    {
+      "path": "release/design-asset-diff.json",
+      "sha256": "bf949ab3530d0c4e739d65c6d4ab19d6d2d9220fd5298826a737267122e590a7",
+      "bytes": 193
+    }
+  ],
+  "prepared_at": "2026-11-21T19:47:41Z",
+  "production_deployment": "not_performed"
 }

@@ -1,4 +1,659 @@
 {
   "schema_version": 1,
-  "tasks": []
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "title": "建立多模块工程与质量基线",
+      "requirement_ids": [
+        "REQ-028"
+      ],
+      "depends_on": [],
+      "input": "已批准架构 ADR-001/003/006/015；workspace 内仅保留设计资产",
+      "output": "Maven Wrapper、Rust Cargo 工作区、现有 UI 生产适配工程、依赖锁文件与质量脚本",
+      "acceptance": "各模块可被发现，锁文件和许可证清单可生成；质量脚本真实退出码为0；不改动已批准设计资产",
+      "test": "node scripts/check-workspace.mjs",
+      "rollback": "移除本任务新增工程骨架和锁文件，保留 design 目录原样",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T040314Z-b12c7525.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T040314Z-b12c7525.json",
+      "last_evidence_sha256": "70a0b56e32892aa199e2c8f98a61b95a6a64670c0d357d1b6d2ff81068b3b341"
+    },
+    {
+      "id": "TASK-002",
+      "title": "实现账号认证与安全凭据",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-024"
+      ],
+      "depends_on": [
+        "TASK-001"
+      ],
+      "input": "认证 API、账号状态、邮件适配器与凭据安全设计",
+      "output": "注册验证、登录退出、刷新轮换、找回密码、邮件端口及安全存储服务",
+      "acceptance": "认证服务测试覆盖未验证限制、令牌轮换、防枚举和秘密脱敏；真实邮件投递仅保留受控适配接口并标未验证",
+      "test": "./mvnw -q -pl control-plane -am test",
+      "rollback": "回退认证模块及迁移，保留可恢复数据库备份，不删除既有用户数据",
+      "status": "completed",
+      "attempts": 2,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T070135Z-60841f2a.json",
+        "tests/evidence/EXEC-20261104T070513Z-1183982d.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T070513Z-1183982d.json",
+      "last_evidence_sha256": "626032648c9c8c0b9a410994da7fe43f383c576923c3746800903edbd9665f29"
+    },
+    {
+      "id": "TASK-003",
+      "title": "实现好友关系与在线状态",
+      "requirement_ids": [
+        "REQ-003"
+      ],
+      "depends_on": [
+        "TASK-002"
+      ],
+      "input": "Social 模块、好友 API 与账号状态契约",
+      "output": "账号搜索、好友申请处理、删除和在线状态查询",
+      "acceptance": "覆盖重复申请、接受拒绝、删除和权限隔离；好友不授予群房权限且无私聊接口",
+      "test": "./mvnw -q -pl control-plane -am test",
+      "rollback": "回退 Social 模块代码与对应迁移，保留账号认证基线",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T071228Z-737184cb.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T071228Z-737184cb.json",
+      "last_evidence_sha256": "21a9fd0667e7d51fa5015e9ba2281417f880348ab148a6fe4baa5d33e80b6232"
+    },
+    {
+      "id": "TASK-004",
+      "title": "实现群组邀请与群主治理",
+      "requirement_ids": [
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "depends_on": [
+        "TASK-002"
+      ],
+      "input": "Group、Invitation、Ownership 数据模型和角色规则",
+      "output": "群资料、成员、邀请、群主转让与人工恢复申请服务",
+      "acceptance": "邀请失效和幂等、重入角色、转让接受及争议保持归属均有自动化测试；不提供公开群搜索",
+      "test": "./mvnw -q -pl control-plane -am test",
+      "rollback": "回退群治理应用服务和增量迁移，按备份或前向补偿处理数据",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T072033Z-1e221d86.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T072033Z-1e221d86.json",
+      "last_evidence_sha256": "dd1fcca11d27ab59d070be3aa13411800b7f4d6b489068b9adfaa8bdc3ea6376"
+    },
+    {
+      "id": "TASK-005",
+      "title": "实现权限、消息、审计与持久化",
+      "requirement_ids": [
+        "REQ-004",
+        "REQ-007",
+        "REQ-019",
+        "REQ-020",
+        "REQ-021",
+        "REQ-024"
+      ],
+      "depends_on": [
+        "TASK-004"
+      ],
+      "input": "授权矩阵、Message、Audit 与 PostgreSQL 持久化设计",
+      "output": "执行时授权、群文字消息 tombstone、只读管理记录和重启持久化测试",
+      "acceptance": "逐角色越权测试通过；作者和管理员删除边界、审计只读、跨群隔离及秘密扫描有证据",
+      "test": "./mvnw -q -pl control-plane -am test",
+      "rollback": "回退消息和审计增量变更，保留历史数据并通过前向迁移修复结构",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T074837Z-f99f9de5.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T074837Z-f99f9de5.json",
+      "last_evidence_sha256": "81bede394cdc54bdbf9782118e12696f0999640d95b784081d48209e26cf98da"
+    },
+    {
+      "id": "TASK-006",
+      "title": "实现持久房间与活动生命周期",
+      "requirement_ids": [
+        "REQ-008",
+        "REQ-009",
+        "REQ-010"
+      ],
+      "depends_on": [
+        "TASK-004"
+      ],
+      "input": "Room Administration、活动状态机、12人容量和房主接管规则",
+      "output": "房间 CRUD、开放暂停、活动开始结束、密码和房主管理",
+      "acceptance": "覆盖第12/13账号、保留占额、暂停、免密码边界、接管触发和结束保房；删除为终态",
+      "test": "./mvnw -q -pl control-plane -am test",
+      "rollback": "停用新房间命令并回退应用代码；数据库使用备份或前向补偿，不物理删除房间",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T080007Z-2d506080.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T080007Z-2d506080.json",
+      "last_evidence_sha256": "253e5a1271fdf1a8c2c7811eb68324522507aadcf87535359076bfb760ba0cfd"
+    },
+    {
+      "id": "TASK-007",
+      "title": "实现加入切换恢复与地址租约",
+      "requirement_ids": [
+        "REQ-002",
+        "REQ-009",
+        "REQ-011",
+        "REQ-015"
+      ],
+      "depends_on": [
+        "TASK-006"
+      ],
+      "input": "Activity Coordinator、Address & Lease、代次、Outbox 和真实 PostgreSQL 锁设计",
+      "output": "原子加入切房、设备转移、60秒保留、租约、/27地址分配及历史IP优先恢复",
+      "acceptance": "真实数据库测试覆盖并发单活动、迟到代次、超时释放、IP唯一和安全重入；无Mock替代并发证据",
+      "test": "./mvnw -q -pl control-plane -am test",
+      "rollback": "关闭新活动命令入口并回退代码；保留审计和租约记录，以前向迁移修复数据",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T081020Z-80ed363b.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T081020Z-80ed363b.json",
+      "last_evidence_sha256": "27494a22364449d34b38278414633058cc5714fa8f3ba48f07160d89b7656aea"
+    },
+    {
+      "id": "TASK-008",
+      "title": "实现实时同步、授权签发与撤销协调",
+      "requirement_ids": [
+        "REQ-017",
+        "REQ-018",
+        "REQ-021",
+        "REQ-023"
+      ],
+      "depends_on": [
+        "TASK-005",
+        "TASK-006",
+        "TASK-007"
+      ],
+      "input": "REST/WebSocket、Voice Grant、Network Grant、Outbox 与 Revocation Coordinator 契约",
+      "output": "双通道凭据接口、游标同步、重同步和 SFU/Relay/Peer 撤销适配器",
+      "acceptance": "失权后接口立即拒绝，事件与业务事务一致，旧代次无效，撤销失败可重试且可观测；外部服务结果标未验证",
+      "test": "./mvnw -q -pl control-plane -am test",
+      "rollback": "停用新凭据签发与同步入口，恢复上一稳定控制面版本并保留撤销事件以便重放",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T082610Z-a39f9195.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T082610Z-a39f9195.json",
+      "last_evidence_sha256": "d3b128d27f6b34f91d2f9e44dbb23b086c9a612639608481840b5f3663da6ecd"
+    },
+    {
+      "id": "TASK-009",
+      "title": "构建 Rust 客户端核心与生产 UI 适配",
+      "requirement_ids": [
+        "REQ-023",
+        "REQ-028"
+      ],
+      "depends_on": [
+        "TASK-001",
+        "TASK-008"
+      ],
+      "input": "Tauri 候选 Command/Event、Rust Client Core 和已批准 UI 资产",
+      "output": "桌面壳、版本化核心契约、API 客户端、状态快照及 UI Adapter",
+      "acceptance": "复用现有呈现而不复制模拟授权和故障注入；核心迟到结果处理、错误映射与 UI 契约测试通过",
+      "test": "cargo test -p zhijie-core && npm --prefix desktop/ui test",
+      "rollback": "回退桌面适配层和核心增量，保留 design 资产及控制面契约",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T084814Z-20f9dd33.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T084814Z-20f9dd33.json",
+      "last_evidence_sha256": "fa19effdcc7564525c41b6285fca60ca15b31749ccf411dbf5631333653c79bc"
+    },
+    {
+      "id": "TASK-010",
+      "title": "接入真实语音与音频设备处理",
+      "requirement_ids": [
+        "REQ-012",
+        "REQ-013",
+        "REQ-017",
+        "REQ-026"
+      ],
+      "depends_on": [
+        "TASK-008",
+        "TASK-009"
+      ],
+      "input": "Voice Adapter、SFU 候选、Audio Device & Processing 和独立状态机",
+      "output": "真实媒体适配、设备选择测试、静音接收音量、AEC/降噪/AGC/VAD配置及弱网恢复",
+      "acceptance": "适配器和状态测试通过；模拟音频不标为真实验证，设备、12人音质与游戏并行场景留给专项实测",
+      "test": "cargo test -p zhijie-voice && npm --prefix desktop/ui test",
+      "rollback": "禁用语音适配功能开关并回退媒体依赖，保持网络通道和已批准 UI 可用",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T100521Z-2b132793.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T100521Z-2b132793.json",
+      "last_evidence_sha256": "a5040a9a41e5a08517781ec46019d1d538b2d82097b2cc26fdabc397c83d7d89"
+    },
+    {
+      "id": "TASK-011",
+      "title": "实现受限网络 Helper 与真实 TUN",
+      "requirement_ids": [
+        "REQ-014",
+        "REQ-015",
+        "REQ-016",
+        "REQ-024"
+      ],
+      "depends_on": [
+        "TASK-007",
+        "TASK-009"
+      ],
+      "input": "Network Helper IPC、候选 Rust WireGuard、/27路由与密钥边界",
+      "output": "本机受限IPC、TUN生命周期、Peer管理、真实状态事件和清理逻辑",
+      "acceptance": "协议白名单、旧代次、路由限制、崩溃清理及秘密日志测试通过；三平台真实TUN仍需实机证据",
+      "test": "cargo test -p zhijie-helper",
+      "rollback": "停止并卸载本任务 Helper，清理其TUN和路由，回退代码；不触碰默认路由和物理LAN配置",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T102532Z-7a49b028.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T102532Z-7a49b028.json",
+      "last_evidence_sha256": "7e14561ef75ede73fff5380c2ae2d7acc8adcc3c2646862d21071ff476ca0cd7"
+    },
+    {
+      "id": "TASK-012",
+      "title": "实现 Rust Relay 与运营路径策略",
+      "requirement_ids": [
+        "REQ-014",
+        "REQ-015",
+        "REQ-016",
+        "REQ-018",
+        "REQ-027"
+      ],
+      "depends_on": [
+        "TASK-008",
+        "TASK-011"
+      ],
+      "input": "Relay 管理/数据协议、策略修订、直连回退强制中继及撤销设计",
+      "output": "密文数据报转发、目标映射、三模式路径编排、策略迁移与拒绝集合",
+      "acceptance": "跨房伪造目标、禁止回退、旧策略和撤销测试通过；Relay不持有私钥且真实NAT与带宽结果另测",
+      "test": "cargo test -p zhijie-relay",
+      "rollback": "禁用Relay授权并回退路径服务；清理活动会话，不自动切换为未授权路径",
+      "status": "completed",
+      "attempts": 2,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T103825Z-0324d4bb.json",
+        "tests/evidence/EXEC-20261104T104211Z-9f047261.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T104211Z-9f047261.json",
+      "last_evidence_sha256": "5c71e9944618898963b8233ae6dcc99bd20b845b26b3270e54d8dfcb3713ccdb"
+    },
+    {
+      "id": "TASK-013",
+      "title": "贯通双通道房间垂直切片",
+      "requirement_ids": [
+        "REQ-011",
+        "REQ-017",
+        "REQ-018",
+        "REQ-023"
+      ],
+      "depends_on": [
+        "TASK-009",
+        "TASK-010",
+        "TASK-012"
+      ],
+      "input": "SP-10 垂直切片、控制面、语音、Helper、Relay 与 UI 契约",
+      "output": "登录入房、并行连接、独立重试、状态恢复、退出撤销的端到端集成流程",
+      "acceptance": "本地受控集成场景真实执行，双通道故障隔离和迟到结果拒绝有证据；未运行外部媒体或实机项目明确标记",
+      "test": "node scripts/test-e2e.mjs --contract",
+      "rollback": "关闭垂直切片入口并回退编排适配，保留各独立模块及权威撤销",
+      "status": "completed",
+      "attempts": 2,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T105733Z-5bf91b6c.json",
+        "tests/evidence/EXEC-20261104T110016Z-70e6242a.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T110016Z-70e6242a.json",
+      "last_evidence_sha256": "d17828021c7c21801a4ed53951c6a1eff0209f941166a5fd64a030042df859ac"
+    },
+    {
+      "id": "TASK-014",
+      "title": "准备三平台安装更新与支持矩阵",
+      "requirement_ids": [
+        "REQ-022",
+        "REQ-028"
+      ],
+      "depends_on": [
+        "TASK-013"
+      ],
+      "input": "Tauri bundler/updater 候选、Helper 安装权限及 AC-030/031/043",
+      "output": "安装更新配置、签名钩子、版本兼容检查、卸载清理和支持矩阵生成器",
+      "acceptance": "配置和清单校验通过，候选与已验证严格区分；无证书或实机的平台保持未验证",
+      "test": "node scripts/test-release.mjs --contract",
+      "rollback": "撤回新增安装配置与更新源配置，保留上一可安装版本和本地用户数据",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T110440Z-423a2906.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261104T110440Z-423a2906.json",
+      "last_evidence_sha256": "59b10f3e9379a0133eb1154e7bf2ae07805c63a42bceb27d6c95c70c055b040f"
+    },
+    {
+      "id": "TASK-015",
+      "title": "补齐观测、安全与受控降级",
+      "requirement_ids": [
+        "REQ-020",
+        "REQ-023",
+        "REQ-024",
+        "REQ-025"
+      ],
+      "depends_on": [
+        "TASK-008",
+        "TASK-013"
+      ],
+      "input": "指标、脱敏日志、限流背压、容量分档和撤销告警设计",
+      "output": "结构化观测、秘密扫描、资源上限、通道级容量拒绝和诊断信息",
+      "acceptance": "日志和审计秘密扫描、限流、过时事件、背压及故障告警自动化测试通过；不暴露服务器秘密",
+      "test": "./mvnw -q -pl control-plane -am test && cargo test --workspace && npm --prefix desktop/ui test",
+      "rollback": "恢复上一观测和限流配置，保留撤销与授权安全控制，不通过关闭安全检查回退",
+      "status": "completed",
+      "attempts": 3,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261104T111513Z-ffcabc6d.json",
+        "tests/evidence/EXEC-20261104T111711Z-f492c7c8.json",
+        "tests/evidence/EXEC-20261105T010335Z-8f22bfea.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261105T010335Z-8f22bfea.json",
+      "last_evidence_sha256": "4e2894e18530dafda4e7c599450789a072b03b01ca1c3293a4baa0e1fe23d738"
+    },
+    {
+      "id": "TASK-016",
+      "title": "建立容量、音质与长会话验证工具",
+      "requirement_ids": [
+        "REQ-012",
+        "REQ-014",
+        "REQ-025",
+        "REQ-026"
+      ],
+      "depends_on": [
+        "TASK-010",
+        "TASK-012",
+        "TASK-013",
+        "TASK-015"
+      ],
+      "input": "C0-C4容量模型、AC-034/038/039/040和SP-03/07验证方案",
+      "output": "可复现负载脚本、指标采集、音频A/B记录模板、长会话及资源预算校验",
+      "acceptance": "负载参数和结果模式经自动化校验，明确100在线、满房和分房不能互相替代；未实测不生成通过结论",
+      "test": "node scripts/test-performance.mjs --validate-fixtures",
+      "rollback": "移除新增负载工具和未验证结果，保留原始实测数据，不修改验收阈值",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261105T010708Z-06f92a49.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261105T010708Z-06f92a49.json",
+      "last_evidence_sha256": "3dc6fa4b7a8a28c859bf33c3b5a9e88a0dbc49acaa996777586d0e9c3bc5e992"
+    },
+    {
+      "id": "TASK-017",
+      "title": "整合跨平台验证与发布证据入口",
+      "requirement_ids": [
+        "REQ-014",
+        "REQ-022",
+        "REQ-028"
+      ],
+      "depends_on": [
+        "TASK-013",
+        "TASK-014",
+        "TASK-016"
+      ],
+      "input": "SP-01/02/06/10/12、支持矩阵和最终 REQ-AC 追踪",
+      "output": "跨平台验证运行器、证据索引、依赖许可证/维护记录和资产摘要差异报告",
+      "acceptance": "验证清单与摘要检查通过，所有未执行平台、游戏、签名、音质和容量项明确标未验证；不伪造AC通过",
+      "test": "node scripts/test-compatibility.mjs --validate-matrix",
+      "rollback": "回退验证运行器和索引生成变更，保留原始证据与既有支持矩阵，不删除未验证记录",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261105T011021Z-e82b41e4.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261105T011021Z-e82b41e4.json",
+      "last_evidence_sha256": "85fd81d204e97e14ebfc9057ff9902b13d2fe6bbf7c17fbec6eb2402172710e9"
+    },
+    {
+      "id": "TASK-018",
+      "title": "验收返工：复核桌面构建与容量审计",
+      "input": "当前桌面资源、UI 测试及逐操作容量审计代码",
+      "output": "当前工作区的 UI 构建、桌面单测和容量审计任务执行证据",
+      "acceptance": "构建成功，桌面单测与原始操作记录审计均退出为零；实际容量及设备互通另按 M5 实测",
+      "rollback": "修复失败步骤后重跑，保留历史证据，撤回当前候选交付",
+      "requirement_ids": [
+        "REQ-023",
+        "REQ-025"
+      ],
+      "depends_on": [
+        "TASK-009",
+        "TASK-016"
+      ],
+      "test": "npm --prefix desktop/ui run build && npm --prefix desktop/ui test && python -B scripts/test-control-load-activity.py",
+      "status": "completed",
+      "attempts": 2,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261121T180712Z-50c60917.json",
+        "tests/evidence/EXEC-20261121T180755Z-65a33aa8.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261121T180755Z-65a33aa8.json",
+      "last_evidence_sha256": "29b8d2314e9bf608acfaeaad8cc150f3c650b468d1e9a0d9d3ee327731a9e346"
+    },
+    {
+      "id": "TASK-019",
+      "title": "进房前查看本机音频设备",
+      "input": "现有原生音频适配、设置页及首次体验目标",
+      "output": "不依赖房间的输入输出设备清单和离线设置页回归",
+      "acceptance": "不启动录音、不连接房间即可枚举并展示设备，语音失败不清空清单；无设备和读取失败可区分。运行宿主枚举和桌面回归，不以枚举代替听辨。",
+      "rollback": "单独回退设备枚举入口和设置页展示，不调整通话授权。",
+      "requirement_ids": [
+        "REQ-013",
+        "REQ-023"
+      ],
+      "depends_on": [
+        "TASK-009",
+        "TASK-010"
+      ],
+      "test": "npm --prefix desktop/ui run build && npm --prefix desktop/ui test && cargo test --locked -p zhijie-voice --test platform_devices -- --ignored && cargo check --locked -p zhijie-shell",
+      "status": "completed",
+      "attempts": 2,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261123T071019Z-0dbf05ad.json",
+        "tests/evidence/EXEC-20261123T071544Z-9f927c29.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261123T071544Z-9f927c29.json",
+      "last_evidence_sha256": "bb7991e403f64f369bdcd55ccdb16ed33b35e9e889aa12bdfb4eb781f4463f19"
+    },
+    {
+      "id": "TASK-020",
+      "title": "进房前选择设备并本地试音",
+      "input": "本机设备清单和现有采集、播放检测",
+      "output": "本地选择、按需试音、设备拔出及权限错误恢复",
+      "acceptance": "离线可选择输入输出并主动采样和播放，进房沿用选择；未授权不采集，失败能重试；自动测试与双机听辨分别取证。",
+      "rollback": "回退本地试音和选择逻辑，保留设备清单与既有房间隔离。",
+      "requirement_ids": [
+        "REQ-012",
+        "REQ-013",
+        "REQ-017"
+      ],
+      "depends_on": [
+        "TASK-019"
+      ],
+      "test": "cargo test --locked -p zhijie-voice && npm --prefix desktop/ui test && npm --prefix desktop/ui run test:browser",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261123T072930Z-75e0b01d.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261123T072930Z-75e0b01d.json",
+      "last_evidence_sha256": "845caf3b5ba444b10cec3283f9b80bf87ccc1003dd010f636d7dc768eb0d7092"
+    },
+    {
+      "id": "TASK-021",
+      "title": "Windows 客户端图形化联机安装与恢复",
+      "input": "现有安装包、受限辅助进程和联机错误处理",
+      "output": "候选包及图形化授权、升级、拒绝与重试流程",
+      "acceptance": "普通用户无需复制驱动或执行命令，可从界面授权、拒绝和重试；拒绝不影响语音，不放宽辅助进程安全边界；真实安装升级和双机游戏另取证。",
+      "rollback": "回退安装与启动变更，保留最小权限和独立语音路径。",
+      "requirement_ids": [
+        "REQ-014",
+        "REQ-016",
+        "REQ-017",
+        "REQ-022"
+      ],
+      "depends_on": [
+        "TASK-011",
+        "TASK-014"
+      ],
+      "test": "cargo test --locked -p zhijie-helper -p zhijie-shell && node scripts/test-release.mjs --contract",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261123T074745Z-3085915c.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261123T074745Z-3085915c.json",
+      "last_evidence_sha256": "5937b87ee069845e4afcc8cf024868ba2ea404c99ccd0ea72b4716ad78606448"
+    },
+    {
+      "id": "FIX-TC-ROOM-INVITATION",
+      "title": "修复 TC-ROOM-INVITATION 失败缺陷",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-004",
+        "REQ-005",
+        "REQ-009"
+      ],
+      "depends_on": [],
+      "input": "node scripts/test-e2e.mjs --room-invitation",
+      "output": "修复后的实现及回归证据",
+      "acceptance": "TC-ROOM-INVITATION 及必要回归测试通过",
+      "test": "node scripts/test-e2e.mjs --room-invitation",
+      "rollback": "保留失败证据，修复不可用时回退代码变更",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261124T032740Z-fe94eb6a.json",
+        "tests/evidence/EXEC-20261124T033141Z-45e6d849.json",
+        "tests/evidence/EXEC-20261124T043136Z-6d2b1ae5.json",
+        "tests/evidence/EXEC-20261124T055216Z-a5849412.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261124T055216Z-a5849412.json",
+      "last_evidence_sha256": "3ba2106a080ae2b7d79f563b0fed71eee1658b8afac631e38229c16d90720d14"
+    },
+    {
+      "id": "FIX-TC-LOCAL-REGRESSION",
+      "title": "修复 TC-LOCAL-REGRESSION 失败缺陷",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007",
+        "REQ-008",
+        "REQ-009",
+        "REQ-010",
+        "REQ-011",
+        "REQ-012",
+        "REQ-013",
+        "REQ-014",
+        "REQ-015",
+        "REQ-016",
+        "REQ-017",
+        "REQ-018",
+        "REQ-019",
+        "REQ-020",
+        "REQ-021",
+        "REQ-022",
+        "REQ-023",
+        "REQ-024",
+        "REQ-025",
+        "REQ-026",
+        "REQ-027",
+        "REQ-028"
+      ],
+      "depends_on": [],
+      "input": "./mvnw -q -pl control-plane -am test && cargo test --workspace && npm --prefix desktop/ui test && node scripts/test-e2e.mjs --contract && node scripts/test-release.mjs --contract && node scripts/test-performance.mjs --validate-fixtures && node scripts/test-compatibility.mjs --validate-matrix",
+      "output": "修复后的实现及回归证据",
+      "acceptance": "TC-LOCAL-REGRESSION 及必要回归测试通过",
+      "test": "./mvnw -q -pl control-plane -am test && cargo test --workspace && npm --prefix desktop/ui test && node scripts/test-e2e.mjs --contract && node scripts/test-release.mjs --contract && node scripts/test-performance.mjs --validate-fixtures && node scripts/test-compatibility.mjs --validate-matrix",
+      "rollback": "保留失败证据，修复不可用时回退代码变更",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261124T051105Z-11eb9df0.json",
+        "tests/evidence/EXEC-20261124T054309Z-5270f4fa.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261124T054309Z-5270f4fa.json",
+      "last_evidence_sha256": "6467498d8f3c97c2c8af2c2b2731dafa393a0d6e2295e4a63cc457b62f251220"
+    },
+    {
+      "id": "FIX-TC-EXTERNAL-ROOM-LINK",
+      "title": "修复 TC-EXTERNAL-ROOM-LINK 失败缺陷",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-004",
+        "REQ-005",
+        "REQ-009"
+      ],
+      "depends_on": [],
+      "input": "node scripts/test-e2e.mjs --external-room-link",
+      "output": "修复后的实现及回归证据",
+      "acceptance": "TC-EXTERNAL-ROOM-LINK 及必要回归测试通过",
+      "test": "node scripts/test-e2e.mjs --external-room-link",
+      "rollback": "保留失败证据，修复不可用时回退代码变更",
+      "status": "completed",
+      "attempts": 1,
+      "max_attempts": 3,
+      "evidence": [
+        "tests/evidence/EXEC-20261124T042416Z-1296c8dd.json",
+        "tests/evidence/EXEC-20261124T042744Z-a42117b0.json",
+        "tests/evidence/EXEC-20261124T054824Z-6a40cad8.json"
+      ],
+      "last_evidence": "tests/evidence/EXEC-20261124T054824Z-6a40cad8.json",
+      "last_evidence_sha256": "843d8a11cfc6bbdbf70605336aeab75358b25a7d62aa86692128bb6545748fa2"
+    }
+  ]
 }

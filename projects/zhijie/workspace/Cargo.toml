@@ -1,0 +1,23 @@
+[workspace]
+members = [
+    "client/core",
+    "client/voice",
+    "network/helper",
+    "network/relay",
+    "desktop/shell",
+]
+resolver = "2"
+
+[patch.crates-io]
+libwebrtc = { path = "vendor/libwebrtc-0.3.55" }
+webrtc-sys = { path = "vendor/webrtc-sys-0.3.52" }
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Proprietary"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

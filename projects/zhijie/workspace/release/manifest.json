@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0",
+  "clientHelperProtocol": 1,
+  "artifactClass": "release_configuration_not_installer",
+  "artifacts": [
+    {
+      "path": "desktop/shell/tauri.conf.json",
+      "artifactClass": "configuration",
+      "bytes": 928,
+      "sha256": "de82f4c42e5c6ef12c36ea7c0f567fcc845ea113417544e05e69b685e2f45d33"
+    },
+    {
+      "path": "desktop/shell/tauri.windows.conf.json",
+      "artifactClass": "configuration",
+      "bytes": 920,
+      "sha256": "648d0a9b473becfc515a3ab9a8988ebc0ef80adcb0c62cc1674c04790b450c4a"
+    },
+    {
+      "path": "desktop/shell/tauri.macos.conf.json",
+      "artifactClass": "configuration",
+      "bytes": 148,
+      "sha256": "49a9b0c6495d5aa7199e2e6097ac6322ec026ffa89e8eee04225037bc39d31e8"
+    },
+    {
+      "path": "desktop/shell/tauri.linux.conf.json",
+      "artifactClass": "configuration",
+      "bytes": 341,
+      "sha256": "e0ec69cd2d31511fa12ffcd9fda6d8ddc978427b935fc45b6e2e9f19ff5a9a5d"
+    },
+    {
+      "path": "packaging/linux/zhijie.desktop.hbs",
+      "artifactClass": "configuration",
+      "bytes": 238,
+      "sha256": "313f6470b2df25c315a581f79c1cf4abfed549b2f92cc976a58f489fcaec4f66"
+    },
+    {
+      "path": "desktop/shell/Info.plist",
+      "artifactClass": "configuration",
+      "bytes": 316,
+      "sha256": "c59e0a5a130c725d8374ee09b8ef05250088a829e57becee413d4d0312f7063f"
+    },
+    {
+      "path": "desktop/shell/Entitlements.plist",
+      "artifactClass": "configuration",
+      "bytes": 249,
+      "sha256": "48164d04a22347aeba9188068a12b8e8ee5d396e36d00aa36bc762fe224c0630"
+    },
+    {
+      "path": "packaging/windows/installer-hooks.nsh",
+      "artifactClass": "configuration",
+      "bytes": 2092,
+      "sha256": "a6ceaf21f932d086785fbc0e0be066920ac74de578b4a6bd88d3f1eae373c224"
+    },
+    {
+      "path": "packaging/windows/build-candidate.ps1",
+      "artifactClass": "configuration",
+      "bytes": 4020,
+      "sha256": "786d6cb386cd6d486d010f714f6bf13ee1a610e227308285c581f398ba4dfeab"
+    },
+    {
+      "path": "packaging/windows/verify-package.py",
+      "artifactClass": "configuration",
+      "bytes": 4977,
+      "sha256": "ab0876247dcd91e1a0e4dca088505eeb1bae609892bf6f94a8af05fe85dd4402"
+    },
+    {
+      "path": "packaging/windows/prepare-wintun.py",
+      "artifactClass": "configuration",
+      "bytes": 6335,
+      "sha256": "72108a28e4b93eca27afb2e63688f4b52a766c009c1e1dfcf6c0edd7cdcd1c7b"
+    },
+    {
+      "path": "scripts/local-preview/start-helper.ps1",
+      "artifactClass": "configuration",
+      "bytes": 3597,
+      "sha256": "07c8123abadb1ac0afac3dbab709fbf0bcf75d78b79232156b32d50f5a11080d"
+    },
+    {
+      "path": "scripts/local-preview/HelperInstallPolicy.psm1",
+      "artifactClass": "configuration",
+      "bytes": 2697,
+      "sha256": "e7a9b17b060825704355dfc9a590f1a6df39539a835581b555d1a5ddcdbd5a40"
+    },
+    {
+      "path": "packaging/install-policy.json",
+      "artifactClass": "configuration",
+      "bytes": 415,
+      "sha256": "f39bbdad1edffa94405526df0107c63fb8feb457056e25360562fa0a558f9ce0"
+    },
+    {
+      "path": "packaging/windows/helper-install.json",
+      "artifactClass": "configuration",
+      "bytes": 516,
+      "sha256": "7e501decf7b5cf71e01c553a9b988d05f4c41e0a066d4ccea6cb02d5fdef070a"
+    },
+    {
+      "path": "packaging/macos/app.weavora.zhijie.helper.plist",
+      "artifactClass": "configuration",
+      "bytes": 506,
+      "sha256": "6898dae1136cb7bb4051fc4fd2c7d26ca4494db75f8f89bc0ea275f6e87f32a1"
+    },
+    {
+      "path": "packaging/linux/zhijie-helper.service",
+      "artifactClass": "configuration",
+      "bytes": 377,
+      "sha256": "02451a2f2bfc91c09720a6d025dbbd66ae9a9be7a600baf4255321128b9adbfe"
+    },
+    {
+      "path": "release/support-matrix.json",
+      "artifactClass": "configuration",
+      "bytes": 1371,
+      "sha256": "b3a4faaa1abfd79585937e87ea3255268292cce74d77321fcb212c5adec44ca0"
+    }
+  ]
+}

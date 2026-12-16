@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "evidence_id": "EXEC-20261130T075242Z-6f447a1c",
+  "project_id": "zhijie-peer-voice",
+  "started_at": "2026-11-30T07:52:36Z",
+  "finished_at": "2026-11-30T07:52:42Z",
+  "actor": "developer",
+  "role": "developer",
+  "command": "python -B checks/routing.py",
+  "cwd": "workspace",
+  "shell_mode": "bash -o pipefail -c",
+  "exit_code": 0,
+  "timed_out": false,
+  "stdout": "2 members: direct both ways; asymmetric, stale and future reports rejected\r\n6 members: 30/30 paths, one hub; link, uplink and device limits enforced\r\n12 members: 132/132 paths, two hubs; jitter stable, alternate repairs only affected listeners, departure isolated\r\ncompeting hubs: selects lower projected utilization\r\n",
+  "stdout_truncated": false,
+  "stderr": "",
+  "stderr_truncated": false,
+  "capture_limit_bytes": 1000000,
+  "tree_digest_before": "8fa2864647a71d2166422c012fb6f0b3640f9c41977072653acefdceceb893be",
+  "tree_digest_after": "8fa2864647a71d2166422c012fb6f0b3640f9c41977072653acefdceceb893be",
+  "task_id": "TASK-004"
+}

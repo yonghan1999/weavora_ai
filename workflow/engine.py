@@ -22,10 +22,21 @@ TASK_ID_RE = re.compile(r"^(?:TASK|FIX)-[A-Za-z0-9-]+$")
 CHECK_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
 CASE_ID_RE = re.compile(r"^TC-[A-Za-z0-9-]+$")
 HUMAN_CONFIRMATION = "I_CONFIRM_HUMAN_DECISION"
+TASK_TEXT_FIELDS = ("title", "input", "output", "acceptance", "rollback")
 
 
 class WorkflowError(RuntimeError):
     """用户可修正的工作流错误。"""
+
+
+def unreadable_task_fields(task: dict[str, Any]) -> list[str]:
+    fields = []
+    for name in TASK_TEXT_FIELDS:
+        text = task.get(name)
+        if (not isinstance(text, str) or not text.strip() or "\ufffd" in text
+                or ("???" in text and text.count("?") * 2 >= len(text.strip()))):
+            fields.append(name)
+    return fields
 
 
 def utc_now() -> str:
@@ -72,7 +83,7 @@ def tree_digest(root: Path) -> str:
     if not root.exists():
         return digest.hexdigest()
     for path in sorted(item for item in root.rglob("*") if item.is_file()):
-        if "__pycache__" in path.parts or ".git" in path.parts:
+        if any(part in {"__pycache__", ".git", "target", "node_modules", "dist"} for part in path.parts):
             continue
         digest.update(path.relative_to(root).as_posix().encode("utf-8"))
         digest.update(b"\0")
@@ -125,6 +136,21 @@ def file_lock(path: Path, timeout: float = 10.0):
 
 
 MAX_CAPTURE_BYTES = 1_000_000
+
+
+def shell_invocation(command: str, platform_name: str | None = None, bash_path: str | None = None) -> tuple[str | list[str], bool, str]:
+    if (platform_name or os.name) == "nt":
+        bash = bash_path if bash_path is not None else shutil.which("bash")
+        if bash_path is None and bash and Path(bash).parent.name.lower() in {"system32", "windowsapps"}:
+            # Windows 的 bash.exe 可能只是未安装发行版的 WSL 启动器，不能执行本机项目命令。
+            git = shutil.which("git")
+            git_bash = Path(git).parent.parent / "usr/bin/bash.exe" if git else None
+            bash = str(git_bash) if git_bash and git_bash.is_file() else None
+        if bash:
+            return [bash, "-o", "pipefail", "-c", command], False, "bash -o pipefail -c"
+        # /d 禁止注册表 AutoRun 干扰命令结果；仍支持用户显式提供的 shell 语法。
+        return ["cmd.exe", "/d", "/s", "/c", command], False, "cmd.exe /d /s /c"
+    return command, True, "default shell"
 
 
 def read_captured_output(path: Path) -> tuple[str, bool]:
@@ -382,7 +408,18 @@ class Engine:
         if project_id:
             state = self._load_consistent(project_id)
             current = self.current_approval_request(project_id, required=False)
-            return {"state": state, "current_approval_request": current}
+            result = {"state": state, "current_approval_request": current}
+            try:
+                tasks = read_json(self.project_dir(project_id) / "tasks/tasks.json")["tasks"]
+                if not isinstance(tasks, list) or not all(isinstance(task, dict) for task in tasks):
+                    raise ValueError
+                warnings = [{"task_id": task.get("id"), "fields": fields} for task in tasks
+                            if (fields := unreadable_task_fields(task))]
+            except (WorkflowError, OSError, ValueError, KeyError, TypeError):
+                warnings = [{"error": "无法读取任务列表", "path": "tasks/tasks.json"}]
+            if warnings:
+                result["task_text_warnings"] = warnings
+            return result
         if not self.projects.exists():
             return []
         result = []
@@ -551,6 +588,128 @@ class Engine:
                 (self.project_dir(project_id) / "approvals/current.json").unlink(missing_ok=True)
             return state
 
+    def reopen_development(self, project_id: str, actor: str, role: str, reason: str) -> dict[str, Any]:
+        """原批准范围内返工；保留原证据，发布和验收必须重新审批。"""
+        if role != "workflow_operator" or not actor.strip() or not reason.strip():
+            raise WorkflowError("开发返工须由 workflow_operator 提供执行者和具体原因。")
+        with self.lock(project_id):
+            state = self.load(project_id)
+            if state["stage"] not in {"H_RELEASE", "I_ACCEPTANCE"} or state["status"] not in {
+                "in_progress", "awaiting_approval", "rejected",
+            }:
+                raise WorkflowError("仅执行中、待审批或驳回的发布/验收阶段可返回开发规划。")
+            from .gates import check_stage
+
+            gate = check_stage(self, project_id, "D_PLANNING")
+            if not gate.ok:
+                raise WorkflowError(f"需求、设计或规划基线不满足返工条件：{gate.errors}")
+            pending = self.current_approval_request(project_id, required=False)
+            invalidated = set(state.get("invalidated_approval_ids", []))
+            invalidated.update(item["approval_id"] for item in state.get("approvals", [])
+                               if item["stage"] in {"H_RELEASE", "I_ACCEPTANCE"})
+            if pending:
+                invalidated.add(pending["approval_id"])
+            event = {
+                "event": "development_reopened", "workflow_id": state["workflow_id"],
+                "project_id": project_id, "from_stage": state["stage"], "from_status": state["status"],
+                "stage": "D_PLANNING", "to_status": "in_progress", "at": utc_now(),
+                "actor": actor, "role": role, "reason": reason.strip(),
+                "invalidated_approval_ids": sorted(invalidated), "human_authorization": False,
+            }
+            state.update(stage="D_PLANNING", status="in_progress", resume_status=None,
+                         active_task_id=None, retry_counts={}, invalidated_approval_ids=sorted(invalidated))
+            state.setdefault("history", []).append(event)
+            state["history"] = state["history"][-200:]
+            self.save(project_id, state)
+            self.audit(project_id, event)
+            (self.project_dir(project_id) / "approvals/current.json").unlink(missing_ok=True)
+            return state
+
+    def rebaseline(self, project_id: str, actor: str, role: str, reason: str) -> dict[str, Any]:
+        """架构在途的需求变更退回 B，保留历史文件但不沿用旧批准。"""
+        if role != "workflow_operator" or not actor.strip() or not reason.strip():
+            raise WorkflowError("需求改基线须由 workflow_operator 提供执行者和具体原因。")
+        with self.lock(project_id):
+            state = self.load(project_id)
+            if state["stage"] != "C_DESIGN" or state["status"] not in {"in_progress", "awaiting_approval"}:
+                raise WorkflowError("仅执行中或待审批的架构阶段可返回需求分析。")
+            tasks = read_json(self.project_dir(project_id) / "tasks/tasks.json")
+            if tasks.get("tasks") or state.get("active_task_id"):
+                raise WorkflowError("已有开发任务，不能使用架构阶段的需求改基线命令。")
+            pending = self.current_approval_request(project_id, required=False)
+            event = {
+                "event": "requirements_rebaseline",
+                "workflow_id": state["workflow_id"],
+                "project_id": project_id,
+                "from_stage": state["stage"],
+                "from_status": state["status"],
+                "stage": "B_REQUIREMENTS",
+                "at": utc_now(),
+                "actor": actor,
+                "role": role,
+                "reason": reason.strip(),
+                "invalidated_approval_ids": [item["approval_id"] for item in state.get("approvals", [])],
+                "invalidated_request_id": pending["approval_id"] if pending else None,
+                "human_authorization": False,
+            }
+            # 原始请求和决策文件保留，旧批准只退出当前有效基线列表。
+            state["approvals"] = []
+            state["stage"] = "B_REQUIREMENTS"
+            state["resume_status"] = None
+            state["retry_counts"] = {}
+            state.setdefault("history", []).append(event)
+            self.audit(project_id, event)
+            (self.project_dir(project_id) / "approvals/current.json").unlink(missing_ok=True)
+            if state["status"] == "awaiting_approval":
+                self.transition(project_id, state, "in_progress", actor, role, reason.strip())
+            else:
+                state["history"] = state["history"][-200:]
+                self.save(project_id, state)
+            return state
+
+    def reopen_requirements(self, project_id: str, actor: str, role: str, reason: str) -> dict[str, Any]:
+        """开发前按用户明确变更重开需求，不删除资产或改写历史审批。"""
+        if role != "workflow_operator" or not actor.strip() or not reason.strip():
+            raise WorkflowError("重开需求须由 workflow_operator 提供执行者和用户变更原因。")
+        with self.lock(project_id):
+            state = self.load(project_id)
+            if state["stage"] not in {"B1_PROTOTYPE", "B2_UI", "C_DESIGN"} or state["status"] not in {
+                "in_progress", "awaiting_approval", "rejected", "paused", "failed", "awaiting_retry", "blocked",
+            }:
+                raise WorkflowError("仅支持开发前的原型、UI 或架构阶段重开需求；其他阶段须单独评估。")
+            pending = self.current_approval_request(project_id, required=False)
+            invalidated = set(state.get("invalidated_approval_ids", []))
+            invalidated.update(item["approval_id"] for item in state.get("approvals", []))
+            if pending:
+                invalidated.add(pending["approval_id"])
+            event = {
+                "event": "requirements_reopened",
+                "workflow_id": state["workflow_id"],
+                "project_id": project_id,
+                "from_stage": state["stage"],
+                "from_status": state["status"],
+                "stage": "B_REQUIREMENTS",
+                "to_status": "in_progress",
+                "at": utc_now(),
+                "actor": actor,
+                "role": role,
+                "reason": reason.strip(),
+                "invalidated_approval_ids": sorted(invalidated),
+                "human_authorization": False,
+            }
+            state["stage"] = "B_REQUIREMENTS"
+            state["status"] = "in_progress"
+            state["resume_status"] = None
+            state["active_task_id"] = None
+            state["retry_counts"] = {}
+            state["invalidated_approval_ids"] = sorted(invalidated)
+            state.setdefault("history", []).append(event)
+            state["history"] = state["history"][-200:]
+            self.save(project_id, state)
+            self.audit(project_id, event)
+            (self.project_dir(project_id) / "approvals/current.json").unlink(missing_ok=True)
+            return state
+
     def migrate(self, project_id: str, actor: str, role: str, reason: str) -> dict[str, Any]:
         """将需求已批准、架构在途的旧项目显式迁移到含 B1/B2 的当前流程。"""
         with self.lock(project_id):
@@ -562,6 +721,7 @@ class Engine:
             approvals = [
                 item for item in state.get("approvals", [])
                 if item.get("stage") == "B_REQUIREMENTS" and item.get("decision") == "approved"
+                and item.get("approval_id") not in state.get("invalidated_approval_ids", [])
             ]
             if not approvals:
                 raise WorkflowError("迁移前必须存在已批准的需求基线。")
@@ -656,6 +816,28 @@ class Engine:
             self.transition(project_id, state, "in_progress", actor, role, f"第 {count} 次重试：{reason}")
             return state
 
+    def unblock(self, project_id: str, actor: str, confirmation: str) -> dict[str, Any]:
+        if confirmation != HUMAN_CONFIRMATION:
+            raise WorkflowError("缺少明确人工确认。解除阻塞只能由人类执行。")
+        if not actor.strip() or actor.strip().lower() in {"ai", "agent", "assistant", "system", "bot"}:
+            raise WorkflowError("解除阻塞的执行者必须是具体的人类，不能是 AI 或系统角色。")
+        with self.lock(project_id):
+            state = self.load(project_id)
+            if state["status"] != "blocked":
+                raise WorkflowError("只有已阻塞的工作流可以人工解除阻塞。")
+            stage = state["stage"]
+            state.setdefault("retry_counts", {})[stage] = 0
+            task_id = state.get("active_task_id")
+            if task_id:
+                tasks_path = self.project_dir(project_id) / "tasks/tasks.json"
+                data = read_json(tasks_path)
+                task = next((item for item in data["tasks"] if item["id"] == task_id), None)
+                if task and task["attempts"] >= task.get("max_attempts", 3):
+                    task["attempts"] = 0
+                    atomic_json(tasks_path, data)
+            self.transition(project_id, state, "in_progress", actor, "human_approver", "人工确认解除阻塞；重置当前阶段重试预算", human_authorization=True)
+            return state
+
     def cancel(self, project_id: str, actor: str, role: str, reason: str) -> dict[str, Any]:
         with self.lock(project_id):
             state = self.load(project_id)
@@ -669,6 +851,9 @@ class Engine:
                 raise WorkflowError("只有开发规划阶段可添加任务。")
             if not TASK_ID_RE.fullmatch(task["id"]):
                 raise WorkflowError("任务标识格式无效。")
+            unreadable = unreadable_task_fields(task)
+            if unreadable:
+                raise WorkflowError(f"任务说明为空或疑似编码丢失：{', '.join(unreadable)}。请核对原文或使用 UTF-8 --text-file。")
             path = self.project_dir(project_id) / "tasks/tasks.json"
             data = read_json(path)
             if any(item["id"] == task["id"] for item in data["tasks"]):
@@ -678,6 +863,48 @@ class Engine:
             atomic_json(path, data)
             self.audit(project_id, {"event": "task_created", "at": utc_now(), "task": task})
             return task
+
+    def repair_task_text(self, project_id: str, task_id: str, replacement: dict[str, str], reason: str,
+                         apply_digest: str | None = None, actor: str | None = None, confirmation: str | None = None) -> dict[str, Any]:
+        if not reason.strip():
+            raise WorkflowError("任务文字更正必须提供依据。")
+        if apply_digest is not None:
+            if confirmation != HUMAN_CONFIRMATION or not actor or actor.strip().lower() in {"", "ai", "agent", "assistant", "system", "bot"}:
+                raise WorkflowError("任务文字更正只能由具体的人类确认并应用。")
+        elif actor is not None or confirmation is not None:
+            raise WorkflowError("确认更正需要 --apply-digest；预览不要提供身份或确认值。")
+        base = self.project_dir(project_id)
+        guard = self.lock(project_id) if apply_digest is not None else file_lock(self.root / "var/locks" / f"{project_id}.lock")
+        with guard:
+            if apply_digest is None and self.transaction_path(project_id).exists():
+                raise WorkflowError("有待恢复事务；请先通过 status 恢复后再预览。")
+            state = self.load(project_id)
+            if state["stage"] not in {"D_PLANNING", "E_IMPLEMENTATION"} or state["status"] != "in_progress" or state.get("active_task_id"):
+                raise WorkflowError("仅无活动任务且执行中的 D/E 阶段允许更正任务文字。")
+            path = base / "tasks/tasks.json"
+            data = read_json(path)
+            matches = [task for task in data["tasks"] if task.get("id") == task_id]
+            if len(matches) != 1 or matches[0].get("status") not in {"pending", "completed"}:
+                raise WorkflowError("须指定唯一的待执行或已完成任务。")
+            task = matches[0]
+            fields = unreadable_task_fields(task)
+            if not fields or not isinstance(replacement, dict) or set(replacement) != set(fields) or unreadable_task_fields({**task, **replacement}):
+                raise WorkflowError("更正文件须且仅须提供全部损坏字段的可读文字，不能修改其他内容。")
+            if task["status"] == "completed" and any(task_id in other.get("depends_on", []) and other.get("status") == "completed" for other in data["tasks"]):
+                raise WorkflowError("已有完成任务依赖此任务，须先评审依赖及重新取证范围。")
+            review = {"project_id": project_id, "task_id": task_id, "stage": state["stage"], "reason": reason.strip(),
+                      "previous_task": dict(task), "replacement": replacement, "result_status": "pending"}
+            digest = hashlib.sha256(json.dumps(review, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+            if apply_digest is None:
+                return {**review, "review_digest": digest, "applied": False}
+            if digest != apply_digest:
+                raise WorkflowError("预览摘要不匹配，请重新核对当前任务、更正文字和依据。")
+            task.update(replacement, status="pending")
+            task.pop("last_evidence", None)
+            task.pop("last_evidence_sha256", None)
+            atomic_json(path, data)
+            self.audit(project_id, {**review, "event": "task_text_repaired", "at": utc_now(), "actor": actor.strip(), "review_digest": digest})
+            return {"task_id": task_id, "status": "pending", "review_digest": digest, "applied": True}
 
     def _enter_failure(self, project_id: str, state: dict[str, Any], actor: str, role: str, reason: str, evidence: list[str]) -> None:
         count = state.setdefault("retry_counts", {}).get(state["stage"], 0)
@@ -698,6 +925,8 @@ class Engine:
                 raise WorkflowError("任务不存在。")
             if command != task["test"]:
                 raise WorkflowError("执行命令必须与任务中预先登记的 test 完全一致。")
+            if unreadable := unreadable_task_fields(task):
+                raise WorkflowError(f"任务 {task_id} 说明不可读：{', '.join(unreadable)}。请先核对可信原文。")
             incomplete = [dep for dep in task.get("depends_on", []) if not any(t["id"] == dep and t["status"] == "completed" for t in data["tasks"])]
             if incomplete:
                 raise WorkflowError(f"依赖任务尚未完成：{incomplete}")
@@ -769,15 +998,7 @@ class Engine:
         started = utc_now()
         workspace = self.project_dir(project_id) / "workspace"
         before = tree_digest(workspace)
-        if os.name == "nt":
-            # /d 禁止注册表 AutoRun 干扰命令结果；仍支持用户显式提供的 shell 语法。
-            invocation: str | list[str] = ["cmd.exe", "/d", "/s", "/c", command]
-            use_shell = False
-            shell_mode = "cmd.exe /d /s /c"
-        else:
-            invocation = command
-            use_shell = True
-            shell_mode = "default shell"
+        invocation, use_shell, shell_mode = shell_invocation(command)
         temporary_root = self.root / "var" / "tmp"
         temporary_root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=temporary_root) as directory:

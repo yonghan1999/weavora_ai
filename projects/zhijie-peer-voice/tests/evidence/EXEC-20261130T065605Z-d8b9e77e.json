@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "evidence_id": "EXEC-20261130T065605Z-d8b9e77e",
+  "project_id": "zhijie-peer-voice",
+  "started_at": "2026-11-30T06:55:50Z",
+  "finished_at": "2026-11-30T06:56:05Z",
+  "actor": "developer",
+  "role": "developer",
+  "command": "python -B probes/direct/run.py",
+  "cwd": "workspace",
+  "shell_mode": "bash -o pipefail -c",
+  "exit_code": 1,
+  "timed_out": false,
+  "stdout": "",
+  "stdout_truncated": false,
+  "stderr": "Traceback (most recent call last):\r\n  File \"D:\\claude\\weavora_ai\\projects\\zhijie-peer-voice\\workspace\\probes\\direct\\run.py\", line 77, in <module>\r\n    main()\r\n    ~~~~^^\r\n  File \"D:\\claude\\weavora_ai\\projects\\zhijie-peer-voice\\workspace\\probes\\direct\\run.py\", line 69, in main\r\n    raise RuntimeError(report or '未收到音频测试结果')\r\nRuntimeError: [{'error': 'Error: timeout: remote decoded tone'}]\r\n",
+  "stderr_truncated": false,
+  "capture_limit_bytes": 1000000,
+  "tree_digest_before": "19c2fbd3ac7793c58e735f2c7157ac0e730ed02c20f5e60451a53f1bcbde59dc",
+  "tree_digest_after": "19c2fbd3ac7793c58e735f2c7157ac0e730ed02c20f5e60451a53f1bcbde59dc",
+  "task_id": "TASK-001"
+}

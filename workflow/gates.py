@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from .engine import PROJECT_ID_RE, SOURCE_ROOT, WorkflowError, read_json, sha256_file, tree_digest
+from .engine import PROJECT_ID_RE, SOURCE_ROOT, WorkflowError, read_json, sha256_file, tree_digest, unreadable_task_fields
 
 REQ_RE = re.compile(r"REQ-\d{3,}")
 
@@ -166,8 +166,10 @@ def _load_tasks(engine, project_id: str, result: GateResult) -> list[dict[str, A
     ids = [item.get("id") for item in tasks]
     if len(ids) != len(set(ids)):
         result.errors.append("任务标识重复")
-    required = ["id", "title", "requirement_ids", "depends_on", "input", "output", "acceptance", "test", "rollback", "status"]
+    required = ["id", "requirement_ids", "depends_on", "test", "status"]
     for task in tasks:
+        if unreadable := unreadable_task_fields(task):
+            result.errors.append(f"任务 {task.get('id', '?')} 说明不可读：{', '.join(unreadable)}")
         for key in required:
             if key not in task or task[key] in (None, "", []):
                 if key == "depends_on" and task.get(key) == []:
@@ -355,7 +357,8 @@ def _check_previous_approvals(engine, project_id: str, stage_id: str, result: Ga
     required = [item for item in order[:index] if engine.stages[item]["approval"]]
     if include_current and engine.stages[stage_id]["approval"]:
         required.append(stage_id)
-    approvals = state.get("approvals", [])
+    approvals = [item for item in state.get("approvals", [])
+                 if item.get("approval_id") not in state.get("invalidated_approval_ids", [])]
     for required_stage in required:
         matching = [item for item in approvals if item.get("stage") == required_stage and item.get("decision") == "approved"]
         if not matching:
@@ -468,7 +471,7 @@ def check_stage(engine, project_id: str, stage_id: str, for_archive: bool = Fals
         acceptance = documents.get("docs/09-acceptance.md", "")
         index = documents.get("docs/10-delivery-index.md", "")
         for label, text in [("验收报告", acceptance), ("交付索引", index)]:
-            if version not in text or code_version not in text:
+            if not version or not code_version or version not in text or code_version not in text:
                 result.errors.append(f"{label}与发布清单版本不一致")
         _load_tasks(engine, project_id, result)
         _check_cases(engine, project_id, requirements, result, "H_RELEASE")

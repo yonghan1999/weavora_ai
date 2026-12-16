@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .engine import Engine, HUMAN_CONFIRMATION, WorkflowError
+from .engine import Engine, HUMAN_CONFIRMATION, TASK_TEXT_FIELDS, WorkflowError
 from .gates import check_installation, check_stage
 
 
@@ -26,7 +26,10 @@ def parser() -> argparse.ArgumentParser:
     for name, help_text in [
         ("submit", "执行当前阶段门禁并提交"),
         ("revise", "撤回待审批或驳回后重新进入修改"),
+        ("reopen-requirements", "按用户范围变更退回需求分析，保留历史与设计资产"),
         ("migrate", "将符合条件的既有项目显式迁移到当前流程"),
+        ("rebaseline", "架构在途时返回需求分析，重新评审变更基线"),
+        ("reopen-development", "发布或验收发现缺口，保留历史并返回开发规划"),
         ("pause", "暂停并持久化状态"),
         ("resume", "恢复暂停的工作流"),
         ("fail", "记录执行失败"),
@@ -39,7 +42,7 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument("--actor", required=True)
         if name not in {"archive"}:
             command.add_argument("--role", default="workflow_operator")
-        if name in {"revise", "migrate", "pause", "fail", "retry", "cancel"}:
+        if name in {"revise", "reopen-requirements", "migrate", "rebaseline", "reopen-development", "pause", "fail", "retry", "cancel"}:
             command.add_argument("--reason", required=True)
         if name == "fail":
             command.add_argument("--retryable", action="store_true")
@@ -52,28 +55,43 @@ def parser() -> argparse.ArgumentParser:
     command.add_argument("--human-confirm", required=True, help=f"人工确认值：{HUMAN_CONFIRMATION}")
     command.add_argument("--reason", default="", help="驳回或要求修改时必填")
 
+    command = sub.add_parser("unblock", help="【仅限人类】解除重试耗尽造成的阻塞")
+    command.add_argument("project_id")
+    command.add_argument("--actor", required=True, help="具体人类执行者姓名或标识")
+    command.add_argument("--human-confirm", required=True, help=f"人工确认值：{HUMAN_CONFIRMATION}")
+
     command = sub.add_parser("add-task", help="添加可执行开发任务")
     command.add_argument("project_id")
     command.add_argument("--task-id", required=True)
-    command.add_argument("--title", required=True)
+    command.add_argument("--text-file", type=Path, help="从 UTF-8 JSON 读取五项任务说明，不与内联说明混用")
     command.add_argument("--requirements", required=True, help="逗号分隔 REQ 标识")
     command.add_argument("--depends-on", default="", help="逗号分隔任务标识")
-    for argument in ["input", "output", "acceptance", "test", "rollback"]:
-        command.add_argument(f"--{argument}", required=True)
+    command.add_argument("--test", required=True)
+    for argument in TASK_TEXT_FIELDS:
+        command.add_argument(f"--{argument}")
+
+    command = sub.add_parser("repair-task-text", help="预览损坏字段的更正；写入须由人类确认预览摘要")
+    command.add_argument("project_id")
+    command.add_argument("task_id")
+    command.add_argument("--text-file", type=Path, required=True, help="仅含该任务损坏字段的 UTF-8 JSON 对象")
+    command.add_argument("--reason", required=True, help="更正依据或来源")
+    command.add_argument("--apply-digest", help="应用已审阅的预览摘要，否则仅预览")
+    command.add_argument("--actor")
+    command.add_argument("--human-confirm")
 
     command = sub.add_parser("task-run", help="真实执行开发/修复任务命令")
     command.add_argument("project_id")
     command.add_argument("task_id")
     command.add_argument("--actor", required=True)
     command.add_argument("--role", default="developer")
-    command.add_argument("--command", required=True)
+    command.add_argument("--command", dest="exec_command", required=True)
     command.add_argument("--timeout", type=int, default=120)
 
     command = sub.add_parser("add-check", help="配置阶段自动化检查")
     command.add_argument("project_id")
     command.add_argument("--check-id", required=True)
     command.add_argument("--stage", required=True)
-    command.add_argument("--command", required=True)
+    command.add_argument("--command", dest="exec_command", required=True)
     command.add_argument("--optional", action="store_true")
 
     command = sub.add_parser("verify", help="真实运行构建或测试检查")
@@ -119,10 +137,18 @@ def dispatch(args: argparse.Namespace) -> Any:
         return engine.submit(args.project_id, args.actor, args.role)
     if args.command == "approve":
         return engine.approve(args.project_id, args.approval_id, args.decision, args.actor, args.human_confirm, args.reason)
+    if args.command == "unblock":
+        return engine.unblock(args.project_id, args.actor, args.human_confirm)
     if args.command == "revise":
         return engine.revise(args.project_id, args.actor, args.role, args.reason)
+    if args.command == "reopen-requirements":
+        return engine.reopen_requirements(args.project_id, args.actor, args.role, args.reason)
     if args.command == "migrate":
         return engine.migrate(args.project_id, args.actor, args.role, args.reason)
+    if args.command == "rebaseline":
+        return engine.rebaseline(args.project_id, args.actor, args.role, args.reason)
+    if args.command == "reopen-development":
+        return engine.reopen_development(args.project_id, args.actor, args.role, args.reason)
     if args.command == "pause":
         return engine.pause(args.project_id, args.actor, args.role, args.reason)
     if args.command == "resume":
@@ -133,23 +159,36 @@ def dispatch(args: argparse.Namespace) -> Any:
         return engine.retry(args.project_id, args.actor, args.role, args.reason)
     if args.command == "cancel":
         return engine.cancel(args.project_id, args.actor, args.role, args.reason)
+    if args.command == "repair-task-text":
+        try:
+            replacement = json.loads(args.text_file.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeError, ValueError) as error:
+            raise WorkflowError("无法读取 UTF-8 任务说明 JSON 文件。") from error
+        return engine.repair_task_text(args.project_id, args.task_id, replacement, args.reason,
+                                       args.apply_digest, args.actor, args.human_confirm)
     if args.command == "add-task":
+        text = {field: getattr(args, field) for field in TASK_TEXT_FIELDS}
+        if args.text_file is not None:
+            if any(value is not None for value in text.values()):
+                raise WorkflowError("--text-file 不能与内联任务说明混用。")
+            try:
+                text = json.loads(args.text_file.read_text(encoding="utf-8-sig"))
+            except (OSError, UnicodeError, json.JSONDecodeError) as error:
+                raise WorkflowError("无法读取 UTF-8 任务说明 JSON 文件。") from error
+            if not isinstance(text, dict) or set(text) != set(TASK_TEXT_FIELDS):
+                raise WorkflowError(f"任务说明文件须且仅可包含：{', '.join(TASK_TEXT_FIELDS)}。")
         task = {
             "id": args.task_id,
-            "title": args.title,
+            **text,
             "requirement_ids": _csv(args.requirements),
             "depends_on": _csv(args.depends_on),
-            "input": args.input,
-            "output": args.output,
-            "acceptance": args.acceptance,
             "test": args.test,
-            "rollback": args.rollback,
         }
         return engine.add_task(args.project_id, task)
     if args.command == "task-run":
-        return engine.run_task(args.project_id, args.task_id, args.actor, args.role, args.command, args.timeout)
+        return engine.run_task(args.project_id, args.task_id, args.actor, args.role, args.exec_command, args.timeout)
     if args.command == "add-check":
-        return engine.add_check(args.project_id, args.check_id, args.stage, args.command, not args.optional)
+        return engine.add_check(args.project_id, args.check_id, args.stage, args.exec_command, not args.optional)
     if args.command == "verify":
         return engine.verify(args.project_id, args.check_id, args.actor, args.role, args.case_id, args.timeout)
     if args.command == "add-test":

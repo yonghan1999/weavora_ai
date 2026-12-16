@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="app.weavora.zhijie.controlplane.sync.OutboxMapper">
+    <resultMap id="OutboxEvent" type="app.weavora.zhijie.controlplane.sync.OutboxEvent">
+        <constructor>
+            <idArg column="sequence" javaType="Long"/><arg column="event_id" javaType="String"/>
+            <arg column="group_id" javaType="String"/><arg column="activity_id" javaType="String"/>
+            <arg column="aggregate_id" javaType="String"/><arg column="type" javaType="String"/>
+            <arg column="payload" javaType="String"/><arg column="generation" javaType="Long"/>
+            <arg column="policy_revision" javaType="Long"/><arg column="occurred_at" javaType="java.time.Instant"/>
+            <arg column="delivered_at" javaType="java.time.Instant"/><arg column="attempts" javaType="Integer"/>
+        </constructor>
+    </resultMap>
+    <insert id="insert" parameterType="app.weavora.zhijie.controlplane.sync.OutboxEvent">
+        INSERT INTO outbox_events (event_id, group_id, activity_id, aggregate_id, type, payload,
+            generation, policy_revision, occurred_at, delivered_at, sync_delivered_at, attempts)
+        VALUES (#{eventId}, #{groupId}, #{activityId}, #{aggregateId}, #{type}, #{payload},
+            #{generation}, #{policyRevision}, #{occurredAt}, #{deliveredAt}, #{deliveredAt}, #{attempts})
+    </insert>
+    <select id="listAfter" resultMap="OutboxEvent">
+        SELECT assigned.sequence, event.event_id, event.group_id, event.activity_id, event.aggregate_id,
+            event.type, event.payload, event.generation, event.policy_revision, event.occurred_at, event.delivered_at, event.attempts
+        FROM sync_event_sequences assigned JOIN outbox_events event ON event.event_id=assigned.event_id
+        WHERE assigned.sequence &gt; #{cursor} ORDER BY assigned.sequence LIMIT #{limit}
+    </select>
+    <select id="listPendingExternal" resultMap="OutboxEvent">
+        SELECT assigned.sequence, event.event_id, event.group_id, event.activity_id, event.aggregate_id,
+            event.type, event.payload, event.generation, event.policy_revision, event.occurred_at, event.delivered_at, event.attempts
+        FROM sync_event_sequences assigned JOIN outbox_events event ON event.event_id=assigned.event_id
+        WHERE event.delivered_at IS NULL AND event.sync_delivered_at IS NOT NULL ORDER BY assigned.sequence LIMIT #{limit}
+    </select>
+    <select id="listUnsynchronized" resultMap="OutboxEvent">
+        SELECT assigned.sequence, event.event_id, event.group_id, event.activity_id, event.aggregate_id,
+            event.type, event.payload, event.generation, event.policy_revision, event.occurred_at, event.delivered_at, event.attempts
+        FROM sync_event_sequences assigned JOIN outbox_events event ON event.event_id=assigned.event_id
+        WHERE event.sync_delivered_at IS NULL ORDER BY assigned.sequence LIMIT #{limit}
+    </select>
+    <select id="listDueExternal" resultMap="OutboxEvent">
+        SELECT assigned.sequence, event.event_id, event.group_id, event.activity_id, event.aggregate_id,
+            event.type, event.payload, event.generation, event.policy_revision, event.occurred_at, event.delivered_at, event.attempts
+        FROM sync_event_sequences assigned JOIN outbox_events event ON event.event_id=assigned.event_id
+        WHERE event.delivered_at IS NULL AND event.sync_delivered_at IS NOT NULL
+            AND (event.external_next_attempt_at IS NULL OR event.external_next_attempt_at &lt;= #{now})
+        <if test="channel != null">
+            <choose>
+                <when test="channel.eventType != null">AND event.type = #{channel.eventType}</when>
+                <otherwise>AND event.type NOT IN ('voice.revoked', 'network.revoked')</otherwise>
+            </choose>
+        </if>
+        ORDER BY COALESCE(event.external_next_attempt_at, event.occurred_at), assigned.sequence LIMIT #{limit}
+    </select>
+    <select id="latestSequence" resultType="long">SELECT COALESCE(MAX(sequence), 0) FROM sync_event_sequences</select>
+    <update id="markDelivered">UPDATE outbox_events SET delivered_at = NOW() WHERE event_id = #{eventId}</update>
+    <update id="markSynchronized">UPDATE outbox_events SET sync_delivered_at = NOW() WHERE event_id = #{eventId}</update>
+    <update id="recordFailure">UPDATE outbox_events SET attempts = attempts + 1 WHERE event_id = #{eventId}</update>
+    <update id="recordExternalFailure">
+        UPDATE outbox_events SET attempts = attempts + 1, external_attempts = LEAST(external_attempts, 30) + 1,
+            external_next_attempt_at = #{failedAt}::timestamptz
+                + make_interval(secs => LEAST(60, power(2, LEAST(external_attempts, 5) + 1))::integer)
+        WHERE event_id = #{eventId}
+    </update>
+</mapper>

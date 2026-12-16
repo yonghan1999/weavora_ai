@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "evidence_id": "EXEC-20261130T065744Z-22f1d3f4",
+  "project_id": "zhijie-peer-voice",
+  "started_at": "2026-11-30T06:57:29Z",
+  "finished_at": "2026-11-30T06:57:44Z",
+  "actor": "developer",
+  "role": "developer",
+  "command": "python -B probes/direct/run.py",
+  "cwd": "workspace",
+  "shell_mode": "bash -o pipefail -c",
+  "exit_code": 1,
+  "timed_out": false,
+  "stdout": "",
+  "stdout_truncated": false,
+  "stderr": "ERROR: The process with PID 31124 (child process of PID 7048) could not be terminated.\r\nReason: There is no running instance of the task.\r\r\nTraceback (most recent call last):\r\n  File \"D:\\claude\\weavora_ai\\projects\\zhijie-peer-voice\\workspace\\probes\\direct\\run.py\", line 77, in <module>\r\n    main()\r\n    ~~~~^^\r\n  File \"D:\\claude\\weavora_ai\\projects\\zhijie-peer-voice\\workspace\\probes\\direct\\run.py\", line 64, in main\r\n    subprocess.run(['taskkill', '/PID', str(proc.pid), '/T', '/F'], stdout=subprocess.DEVNULL, check=True)\r\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\Worker\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\subprocess.py\", line 577, in run\r\n    raise CalledProcessError(retcode, process.args,\r\n                             output=stdout, stderr=stderr)\r\nsubprocess.CalledProcessError: Command '['taskkill', '/PID', '7048', '/T', '/F']' returned non-zero exit status 255.\r\n",
+  "stderr_truncated": false,
+  "capture_limit_bytes": 1000000,
+  "tree_digest_before": "7e7d8e01242cf0fcc73fae71ac9dc9bae24da86b730814ad8de1d0a9d8f4be28",
+  "tree_digest_after": "7e7d8e01242cf0fcc73fae71ac9dc9bae24da86b730814ad8de1d0a9d8f4be28",
+  "task_id": "TASK-001"
+}
